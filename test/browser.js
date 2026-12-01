@@ -366,10 +366,15 @@ async function until(fn, timeout = 3000) {
     ok('opening a group twice closes it', (await popup.$$eval('#groups .rule', rows => rows.length)) === 0);
     ok('a group shows one tick for each of its switches', (await popup.$$eval('.group[data-group="Ads"] .tick', t => t.length)) ===
       presets.filter(r => r.group === 'Ads').length);
-    ok('the hero counts what is on, away from a site', /^\d+$/.test(await popup.$eval('#tallyNum', n => n.textContent)) &&
-      await popup.$eval('#tallyWord', n => n.textContent) === 'on');
+    /* This popup is a tab of its own, as a phone browser opens it, in front
+     * of the Facebook tab: Chrome's own getCurrent(), lastAccessed and the
+     * addresses it shows xrnsoc lead it to that page. (A real popup away
+     * from a site is in the smoke test.) */
+    ok('opened as a tab of its own, it counts what the site tab used last hides', await until(async () =>
+      /^\d+$/.test(await popup.$eval('#tallyNum', n => n.textContent)) &&
+      await popup.$eval('#tallyWord', n => n.textContent) === 'hidden here'), await popup.$eval('#tallyWord', n => n.textContent));
     ok('a site being worked on wears the xrnsoc icon', (await iconOf()) === 'sites/facebook-on.svg', await iconOf());
-    ok('the pick button waits for a site', await popup.$eval('#pick', b => b.disabled));
+    ok('…and Hide something is offered there', await popup.$eval('#pick', b => !b.disabled));
 
     await sw.evaluate('self.BFX_STORE.update(s => { s.enabled = false; s.sites.facebook.presets.stories = true; })');
     ok('a change made elsewhere shows up in the open popup', await until(async () =>
