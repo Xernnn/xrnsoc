@@ -751,15 +751,25 @@ function needsReload() {
   el.pickLabel.textContent = 'Reload tab';
 }
 
+/* Done here: back to the page. A popup that is a tab of its own (see
+ * findTab) first brings that page to the front, then closes its tab. */
+function leave() {
+  if (!ownTab) { window.close(); return; }
+  chrome.tabs.update(tab.id, { active: true }, function () {
+    void chrome.runtime.lastError;
+    chrome.tabs.remove(ownTab.id, function () { void chrome.runtime.lastError; });
+  });
+}
+
 el.pick.addEventListener('click', function () {
   if (stale) {
     chrome.tabs.reload(tab.id);
-    window.close();
+    leave();
     return;
   }
   chrome.tabs.sendMessage(tab.id, { type: 'bfx:pick' }, function () {
     if (chrome.runtime.lastError) { needsReload(); return; }
-    window.close();
+    leave();
   });
 });
 
@@ -802,8 +812,40 @@ store.onChange(function (s) {
   if (siteId) render();
 });
 
-chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-  var t = tabs && tabs[0];
+/* The tab the popup is about: the active one. A phone browser (Quetta) can
+ * open the popup as a tab of its own instead, which is then the active tab,
+ * with the page it was opened from behind it. In a real popup getCurrent()
+ * has no tab. As a tab, the page meant is the one that opened it; when the
+ * browser doesn't say which, the page of a supported site used last. Only
+ * supported sites' tabs show their address to xrnsoc, so a page of any
+ * other site is never taken. */
+var ownTab = null;
+
+function isSiteTab(t) {
+  return !!(t && t.url && SITES.forUrl(t.url));
+}
+
+function findTab(done) {
+  chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+    var front = tabs && tabs[0];
+    if (isSiteTab(front) || !chrome.tabs.getCurrent) { done(front); return; }
+    chrome.tabs.getCurrent(function (own) {
+      if (!own) { done(front); return; }
+      ownTab = own;
+      chrome.tabs.query({}, function (all) {
+        var others = (all || []).filter(function (t) { return t.id !== own.id; });
+        if (own.openerTabId !== undefined) {
+          done(others.filter(function (t) { return t.id === own.openerTabId; })[0]);
+          return;
+        }
+        others.sort(function (a, b) { return (b.lastAccessed || 0) - (a.lastAccessed || 0); });
+        done(others.filter(isSiteTab)[0]);
+      });
+    });
+  });
+}
+
+findTab(function (t) {
   tabSite = t && t.url ? SITES.forUrl(t.url) : null;
   if (tabSite && SITES.get(tabSite)) {
     tab = t;
