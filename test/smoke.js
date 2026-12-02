@@ -806,10 +806,13 @@ console.log('\nsettings writes');
 /* The popup, run as the browser runs it, over storage that can refuse and a
  * tab that may not answer. */
 console.log('\nthe popup');
-const bootPopup = async ({ tabAnswers = true, stored = {} } = {}) => {
+/* `tabs`, when given, are every open tab ({ id, url, active, lastAccessed,
+ * openerTabId }; a tab of a site xrnsoc has no access to has no url), and
+ * `own` is the popup's own tab when the browser opened it as one. */
+const bootPopup = async ({ tabAnswers = true, stored = {}, tabs = null, own = undefined } = {}) => {
   const html = fs.readFileSync(path.join(root, 'src/popup/popup.html'), 'utf8');
   const { window: p } = new JSDOM(html, { url: 'https://popup.test/src/popup/popup.html', pretendToBeVisual: true, runScripts: 'outside-only' });
-  const io = { stored, refuse: null, sent: [], reloaded: [], closed: false };
+  const io = { stored, refuse: null, sent: [], sentTo: [], reloaded: [], shown: [], removed: [], closed: false };
   const failing = (message, cb, arg) => { p.chrome.runtime.lastError = { message }; cb(arg); p.chrome.runtime.lastError = null; };
   p.chrome = {
     storage: {
@@ -825,13 +828,18 @@ const bootPopup = async ({ tabAnswers = true, stored = {} } = {}) => {
     },
     runtime: { lastError: null, openOptionsPage: () => {} },
     tabs: {
-      query: (q, cb) => cb([{ id: 1, url: 'https://www.facebook.com/' }]),
+      query: (q, cb) => cb(tabs ? tabs.filter(t => !q.active || t.active).map(t => Object.assign({}, t))
+        : [{ id: 1, url: 'https://www.facebook.com/' }]),
+      getCurrent: cb => setTimeout(() => cb(own && Object.assign({}, own)), 1),
       sendMessage: (id, msg, cb) => {
         io.sent.push(msg.type);
+        io.sentTo.push(id);
         if (!cb) return;
         setTimeout(() => tabAnswers ? cb({ ok: true }) : failing('Could not establish connection. Receiving end does not exist.', cb), 1);
       },
-      reload: id => { io.reloaded.push(id); }
+      reload: id => { io.reloaded.push(id); },
+      update: (id, props, cb) => { if (props.active) io.shown.push(id); if (cb) cb(); },
+      remove: (id, cb) => { io.removed.push(id); if (cb) cb(); }
     }
   };
   p.close = () => { io.closed = true; };
@@ -873,6 +881,50 @@ const bootPopup = async ({ tabAnswers = true, stored = {} } = {}) => {
   $p('pick').click();
   await frame();
   ok('…and reloads it', io.reloaded.join() === '1' && io.closed, JSON.stringify(io));
+}
+/* A phone browser (Quetta) can open the popup as a tab of its own. That tab
+ * is then the active one, so the popup showed Facebook whatever page it was
+ * opened from, counted nothing, and Hide something was greyed out: the touch
+ * picker could not be started on the phone at all. */
+{
+  const own = { id: 9, active: true, openerTabId: 4 };
+  const tabs = [
+    own,
+    { id: 3, url: 'https://www.facebook.com/', lastAccessed: 300 },
+    { id: 4, url: 'https://www.reddit.com/r/cats/', lastAccessed: 200 },
+    { id: 5, lastAccessed: 400 }
+  ];
+  const { io, $: $p } = await bootPopup({ tabs, own });
+  ok('opened as a tab of its own, it shows the site of the page it was opened from',
+    $p('siteName').textContent === 'Reddit' && !$p('pick').disabled && io.sentTo[0] === 4,
+    $p('siteName').textContent + ' / pick ' + ($p('pick').disabled ? 'off' : 'on') + ' / asked ' + io.sentTo.join());
+  $p('pick').click();
+  await frame();
+  ok('…and Hide something starts the picker there, brings that page to the front and closes itself',
+    io.sentTo[io.sentTo.length - 1] === 4 && io.sent.includes('bfx:pick') && io.shown.join() === '4' && io.removed.join() === '9',
+    JSON.stringify({ to: io.sentTo, shown: io.shown, removed: io.removed }));
+}
+{
+  const own = { id: 9, active: true };
+  const { io, $: $p } = await bootPopup({ own, tabs: [own,
+    { id: 3, url: 'https://www.facebook.com/', lastAccessed: 300 },
+    { id: 4, url: 'https://www.reddit.com/', lastAccessed: 200 },
+    { id: 5, lastAccessed: 400 }] });
+  ok('with no word of where it was opened from, it takes the supported site used last',
+    $p('siteName').textContent === 'Facebook' && !$p('pick').disabled && io.sentTo[0] === 3, $p('siteName').textContent + ' / ' + io.sentTo.join());
+}
+{
+  const own = { id: 9, active: true, openerTabId: 5 };
+  const { io, $: $p } = await bootPopup({ own, tabs: [own,
+    { id: 4, url: 'https://www.reddit.com/', lastAccessed: 200 },
+    { id: 5, lastAccessed: 400 }] });
+  ok('opened from a page of another site, it picks no tab behind it', $p('pick').disabled && !io.sentTo.length, io.sentTo.join());
+}
+{
+  const { io, $: $p } = await bootPopup({ tabs: [
+    { id: 4, url: 'https://www.reddit.com/', lastAccessed: 200 },
+    { id: 5, active: true, lastAccessed: 400 }] });
+  ok('a real popup over a page of another site still waits for a site', $p('pick').disabled && !io.sentTo.length, io.sentTo.join());
 }
 /* The delete beside a picked rule took it at once, with no way back, where
  * Reset asks first: one slip of a finger on the phone and it was gone. */
@@ -2017,6 +2069,11 @@ console.log('\ntiktok.com as of October 2026, signed out (test/fixtures/tiktok.h
   await frame();
   ok('TikTok\'s own promotions are hidden by default', sheet().includes('[data-e2e="capcut-tag"]:not(#bfx-z){display:none') &&
     sheet().includes('[data-e2e="top-right-action-bar-get-coin"]:not(#bfx-z){display:none'));
+  /* By December 2026 "Get coins" had moved from the top bar into the menu's
+   * utilities, where the top bar's hook found nothing. */
+  const upsells = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'upsells').css;
+  const offers = id => upsells.some(sel => $$(id).matches(sel));
+  ok('…the coins offer in the menu too, and nothing else there', offers('coins-side') && !offers('get-app') && !offers('nav-profile'));
   w.BFX_ENGINE.apply(S.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
   await frame();
   ok('word blocks work on video descriptions', $$('v-kw').getAttribute('data-bfx-hidden-by') === 'keyword' && !$$('v-1').hasAttribute('data-bfx-hidden-by'));
