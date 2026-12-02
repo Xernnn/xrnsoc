@@ -79,11 +79,11 @@ Nothing leaves your browser: no network requests, no analytics, no accounts.
 
 | Site | Switches | On by default | Status |
 | --- | --- | --- | --- |
-| Facebook | 35 | 7 | Checked on the live site, October 2026 |
+| Facebook | 35 | 7 | Checked on the live site, October 2026 (computer layout; the phone's m.facebook.com isn't mapped) |
 | Reddit | 23 | 6 | Checked on the live site, October 2026 |
 | X | 24 | 5 | Checked on the live site, October 2026 |
 | LinkedIn | 19 | 3 | Checked on the live site, October 2026 |
-| Instagram | 16 | 4 | Checked on the live site, October 2026 |
+| Instagram | 16 | 4 | Checked on the live site, October 2026 (computer layout) |
 | Twitch | 14 | 4 | Checked on the live site, October 2026 |
 | TikTok | 7 | 1 | Partial: mapped while signed out, no ad switch yet |
 | pixiv | 4 | 2 | Checked on the live site while signed out, computer and phone layouts, November 2026 |
@@ -333,7 +333,8 @@ all of them.
   in-stream ads and Twitch ads stitched into the stream; the player still has
   to run them.
 - **TikTok has no ad switch yet.** Its ads haven't been measured on a
-  signed-in feed. Hide them with the picker for now.
+  signed-in feed. Hide them with the picker for now. On TikTok's newer For You
+  player, word blocks and picking a video's account find nothing yet.
 - **Some switches depend on words in the page.** A few Facebook switches
   outside the feed (Marketplace, Notifications, chat) read English labels.
   LinkedIn ads are found by their "Promoted" label, matched in 14 languages.
