@@ -955,6 +955,7 @@ async function until(fn, timeout = 3000) {
       try { document.querySelectorAll(sel); return false; } catch (e) { return true; }
     }), ttPresets.flatMap(r => r.css || []))).length === 0);
     ok('the coins offer and CapCut tags go by default; the video stays', await until(() => isHidden('coins')) && await isHidden('capcut') && !(await isHidden('v-1')));
+    ok('…and the menu\'s coins offer, but not its other buttons', await isHidden('coins-side') && !(await isHidden('get-app')) && !(await isHidden('nav-profile')));
     const ttOnly = list => setState(`s => { const p = s.sites.tiktok.presets; ${JSON.stringify(ttIds)}.forEach(k => { p[k] = false; }); ${list.map(id => `p.${id} = true;`).join(' ')} }`);
     for (const [id, what, hide, keep] of [
       ['counts', 'the counts', ['likes-1'], ['desc-1']],

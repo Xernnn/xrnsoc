@@ -2069,6 +2069,11 @@ console.log('\ntiktok.com as of October 2026, signed out (test/fixtures/tiktok.h
   await frame();
   ok('TikTok\'s own promotions are hidden by default', sheet().includes('[data-e2e="capcut-tag"]:not(#bfx-z){display:none') &&
     sheet().includes('[data-e2e="top-right-action-bar-get-coin"]:not(#bfx-z){display:none'));
+  /* By December 2026 "Get coins" had moved from the top bar into the menu's
+   * utilities, where the top bar's hook found nothing. */
+  const upsells = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'upsells').css;
+  const offers = id => upsells.some(sel => $$(id).matches(sel));
+  ok('…the coins offer in the menu too, and nothing else there', offers('coins-side') && !offers('get-app') && !offers('nav-profile'));
   w.BFX_ENGINE.apply(S.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
   await frame();
   ok('word blocks work on video descriptions', $$('v-kw').getAttribute('data-bfx-hidden-by') === 'keyword' && !$$('v-1').hasAttribute('data-bfx-hidden-by'));
