@@ -10,6 +10,11 @@
  *     (like-count, comment-count, favorite-count, share-count)
  *   - CapCut, TikTok's own editor, is advertised on videos made with it
  *     (data-e2e="capcut-tag"); "Get coins" sits in the top bar
+ * Seen signed out in December 2026: "Get coins" is among the menu's
+ * utilities (side-nav-utilities-get-coin), and For You is a new player
+ * whose author, description and counts sit in one overlay beside the
+ * videos (anchoring-chrome-host), not inside each article. There word
+ * blocks find no description and a picked video finds no author.
  */
 (function (root) {
   'use strict';
@@ -24,7 +29,7 @@
       group: 'Ads',
       on: true,
       label: 'Coins and CapCut',
-      css: ['[data-e2e="top-right-action-bar-get-coin"]', '[data-e2e="capcut-tag"]']
+      css: ['[data-e2e="top-right-action-bar-get-coin"]', '[data-e2e="side-nav-utilities-get-coin"]', '[data-e2e="capcut-tag"]']
     },
     {
       id: 'counts',
