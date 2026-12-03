@@ -448,8 +448,14 @@ async function until(fn, timeout = 3000) {
 
     /* Pause feed's number, beside its switch, reaching the open tab. */
     served = fs.readFileSync(path.join(fixtures, 'facebook-pause.html'), 'utf8');
+    /* The tab sits behind the popup, where it scans on a timer: let it take
+     * its first ten before the number changes, or the number it ends up on
+     * depends on whether that timer beat the clicks below. */
     await setState('s => { s.sites.facebook.presets.feedPause = true; }');
     await load();
+    const barAt = (id, n) => until(async () => !(await isHidden(id)) &&
+      new RegExp('Paused · ' + n + ' more').test(await barOf(id)) && await isHidden('p-' + id.slice(2)));
+    await barAt('w-12', 10);
     await popup.click('.group[data-group="Feed"] .group-main');
     const amount = '#groups .rule .amount';
     ok('Pause feed\'s row has its number beside the switch, 10 to start', await until(async () =>
@@ -457,6 +463,8 @@ async function until(fn, timeout = 3000) {
     await popup.click(amount + ' [aria-label="More"]');
     ok('+ saves one more', await until(async () => (await fbNow()).amounts.feedPause === 11) &&
       (await popup.$eval(amount + ' input', i => i.value)) === '11');
+    ok('the open Facebook tab takes it with no reload: eleven posts, then a bar that says 11', await barAt('w-13', 11),
+      await barOf('w-13'));
     await popup.$eval(amount + ' input', i => { i.focus(); i.value = ''; });
     await popup.type(amount + ' input', '5');
     await popup.keyboard.press('Enter');
@@ -464,8 +472,8 @@ async function until(fn, timeout = 3000) {
     ok('…leaving the switch on', (await fbNow()).presets.feedPause === true &&
       await popup.$eval('#groups .rule:has(.amount) .switch input', i => i.checked));
     await page.bringToFront();
-    ok('the open Facebook tab takes it with no reload: five posts, then a bar that says 5', await until(async () =>
-      await isHidden('w-8') && !(await isHidden('w-6')) && /Paused · 5 more/.test(await barOf('w-7'))), await barOf('w-7'));
+    ok('…and a lower number too: the bar says 5, and no post already showing goes', await barAt('w-13', 5) &&
+      !(await isHidden('w-12')) && await isHidden('w-14'), await barOf('w-13'));
     await popup.bringToFront();
     served = fs.readFileSync(path.join(fixtures, 'feed.html'), 'utf8');
     await setState('s => { s.sites.facebook.presets.feedPause = false; s.sites.facebook.amounts.feedPause = 10; }');
