@@ -101,6 +101,7 @@ async function until(fn, timeout = 3000) {
     const instagramExploreDoc = fs.readFileSync(path.join(fixtures, 'instagram-explore.html'), 'utf8');
     const twitchDoc = fs.readFileSync(path.join(fixtures, 'twitch.html'), 'utf8');
     const tiktokDoc = fs.readFileSync(path.join(fixtures, 'tiktok.html'), 'utf8');
+    const tiktokPlayerDoc = fs.readFileSync(path.join(fixtures, 'tiktok-player.html'), 'utf8');
     const pixivDoc = fs.readFileSync(path.join(fixtures, 'pixiv.html'), 'utf8');
     const mangadexDoc = fs.readFileSync(path.join(fixtures, 'mangadex.html'), 'utf8');
     const page = await browser.newPage();
@@ -120,7 +121,7 @@ async function until(fn, timeout = 3000) {
       } else if (/(^|\.)twitch\.tv$/.test(url.hostname) && req.resourceType() === 'document') {
         req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: twitchDoc });
       } else if (/(^|\.)tiktok\.com$/.test(url.hostname) && req.resourceType() === 'document') {
-        req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: tiktokDoc });
+        req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: url.searchParams.has('player') ? tiktokPlayerDoc : tiktokDoc });
       } else if (/(^|\.)pixiv\.net$/.test(url.hostname) && req.resourceType() === 'document') {
         req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: pixivDoc });
       } else if (/(^|\.)mangadex\.org$/.test(url.hostname) && req.resourceType() === 'document') {
@@ -992,6 +993,13 @@ async function until(fn, timeout = 3000) {
       const back = await until(async () => { for (const g of hide) if (await isHidden(g)) return false; return true; });
       ok(`tiktok ${id}: hides ${what}, keeps the rest, and gives it back when off`, hid && keeps && back);
     }
+    await resetState();
+    /* The newer player: the description is only the poster's alt. */
+    await setState('s => { s.keywords.enabled = true; s.keywords.terms = ["crypto"]; }');
+    await page.goto('https://www.tiktok.com/foryou?player', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#bfx-style');
+    ok('in the newer player, a word in the description hides that video, and only that one',
+      await until(() => isHidden('one-column-item-1')) && !(await isHidden('one-column-item-0')) && !(await isHidden('overlay')));
     await resetState();
 
     /* --------------------------------------------------------------- pixiv -- */
