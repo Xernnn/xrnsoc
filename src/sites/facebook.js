@@ -518,6 +518,11 @@
     return pending ? 'unknown' : null;
   }
 
+  /* A Follow or Join button names an action: no digit in it. */
+  function isFollow(button) {
+    return !/\p{Nd}/u.test(button.textContent || '');
+  }
+
   var HEURISTICS = {
     /* Ads in the feed. Independent signals, because any one of them can
      * disappear in a Facebook deploy: the explainer link, the word-joiner
@@ -541,10 +546,14 @@
      * person you do not follow now has a Follow button inside its title (Join,
      * for a group) — no text needed, so any language. Only the first title
      * counts: a friend sharing a page's post carries the page's title, with
-     * its own Follow button, further down. */
+     * its own Follow button, further down. A button with a number in it is
+     * not Follow or Join but a list to open: "is with Ann and 3 others". */
     suggested: function (unit, rule, ctx, api) {
       var title = unit.querySelector('h4');
-      if (title && title.querySelector('[role="button"]')) return true;
+      var buttons = title ? title.querySelectorAll('[role="button"]') : [];
+      for (var i = 0; i < buttons.length; i++) {
+        if (isFollow(buttons[i])) return true;
+      }
       return api.feedText(unit, rule, ctx);
     },
 

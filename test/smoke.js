@@ -1267,6 +1267,9 @@ console.log('\nfacebook.com as of October 2026 (test/fixtures/feed.html)');
   ok('an issue ad is caught by its "Sponsored" text', by('u-issue') === 'sponsored', 'got ' + by('u-issue'));
   ok('a post with Follow in its title is suggested', by('u-sug') === 'suggested', 'got ' + by('u-sug'));
   ok('a friend sharing a page post is not', shown('u-shared'), 'hidden by ' + by('u-shared'));
+  ok('nor is a friend\'s post whose title opens "and 3 others" as a button', shown('u-others') && shown('u-others-vi'),
+    'hidden by ' + by('u-others') + ' / ' + by('u-others-vi'));
+  ok('a Join button in the title, in any language, still marks a group you are not in', by('u-join') === 'suggested', 'got ' + by('u-join'));
   ok('people you may know, in Vietnamese, is caught by its repeated buttons', by('u-pymk') === 'pymk', 'got ' + by('u-pymk'));
   ok('group suggestions under an unknown heading are caught too', by('u-groups') === 'pymk', 'got ' + by('u-groups'));
   ok('the Reels shelf goes as a whole', by('u-reels') === 'reels', 'got ' + by('u-reels'));
