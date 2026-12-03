@@ -1433,6 +1433,30 @@ console.log('\nfacebook.com as of October 2026 (test/fixtures/feed.html)');
     by('feedbox') === 'feed' && $$('loading').closest('[data-bfx-hidden-by]') !== null, 'got ' + by('feedbox'));
 }
 
+/* --------------------------------------------- facebook.com/messages -- */
+console.log('\nfacebook.com/messages, the chats messenger.com sends you to (test/fixtures/facebook-messages.html)');
+{
+  const m = boot(fs.readFileSync(path.join(__dirname, 'fixtures/facebook-messages.html'), 'utf8'), 'https://www.facebook.com/messages/t/111/');
+  const $$ = id => m.document.getElementById(id);
+  const hidden = () => Array.from(m.document.querySelectorAll('[data-bfx-hidden-by]')).map(e => (e.id || e.localName) + ':' + e.getAttribute('data-bfx-hidden-by'));
+  const cssHides = id => m.document.getElementById('bfx-style').textContent.split('\n').some(line => {
+    const sel = line.slice(0, line.lastIndexOf('{'));
+    try { return /display:none/.test(line) && $$(id).matches(sel); } catch (e) { return false; }
+  });
+  m.BFX_ENGINE.apply(m.BFX_STORE.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
+  await frame();
+  ok('in a chat, a reel a friend sent stays', !cssHides('m-reel-link'));
+  ok('…and so does a message that is only "Ad" or "Sponsored"', !hidden().length, hidden().join());
+  m.history.pushState(null, '', '/');
+  m.BFX_ENGINE.route();
+  await frame();
+  ok('back on the feed, links to reels go again', cssHides('m-reel-link'));
+  m.history.pushState(null, '', '/messages/t/111/');
+  m.BFX_ENGINE.route();
+  await frame();
+  ok('…and in the chat again they stay', !cssHides('m-reel-link'));
+}
+
 /* ---------------------------------------------- reddit.com, October 2026 -- */
 console.log('\nreddit.com as of October 2026 (test/fixtures/reddit.html)');
 {

@@ -313,6 +313,19 @@ async function until(fn, timeout = 3000) {
     await sleep(500);
     ok('with the Reels rule off, the reel stays open', new URL(page.url()).pathname === '/reel/123456/', page.url());
 
+    /* ------------------------------------------------------------- chats -- */
+    console.log('\nchats on facebook.com/messages');
+    await resetState();
+    served = fs.readFileSync(path.join(fixtures, 'facebook-messages.html'), 'utf8');
+    await page.goto('https://www.facebook.com/messages/t/111/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#bfx-style');
+    await sleep(400);
+    ok('a reel a friend sent stays, with Reels on', !(await isHidden('m-reel-link')));
+    ok('and so do messages that are only "Ad" or "Sponsored"', !(await isHidden('m-ad')) && !(await isHidden('m-sponsored')));
+    await page.evaluate(() => history.pushState(null, '', '/'));
+    ok('moving to the feed in the same tab, links to reels go again', await until(() => isHidden('m-reel-link')));
+    served = fs.readFileSync(path.join(fixtures, 'feed.html'), 'utf8');
+
     /* ---------------------------------------------------------- pause feed -- */
     console.log('\npause feed');
     await resetState();

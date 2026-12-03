@@ -801,6 +801,18 @@
    * address bar sends you back to the feed instead of playing. */
   var REEL_PATH = /^\/reels?(\/|$)/;
 
+  /* Chats: facebook.com/messages/, where messenger.com now sends you. What
+   * someone sends you there is yours to see, as in Instagram's messages: a
+   * reel a friend sent (the Reels rule hides every link to a reel), and a
+   * message that is only "Ad" or "Sponsored" (the ad sweep reads every short
+   * line of the main column). Words and the per-post rules leave chats alone
+   * too. The rest (top bar, badges, sidebars, chat heads) works as anywhere. */
+  var CHAT_OFF = ['reels', 'adSweep'];
+
+  function inMessages() {
+    return /^\/messages(\/|$)/.test(location.pathname) || /(^|\.)messenger\.com$/.test(location.hostname);
+  }
+
   SITES.register({
     id: 'facebook',
     units: UNITS,
@@ -819,7 +831,13 @@
     /* A comment or a quoted share: the post around it is judged with
      * everything it contains, so judging it again only adds misfires. */
     skip: function (unit) {
-      return !!(unit.parentElement && unit.parentElement.closest('[role="article"]'));
+      return inMessages() || !!(unit.parentElement && unit.parentElement.closest('[role="article"]'));
+    },
+    leaveOut: function () {
+      return inMessages() ? CHAT_OFF : [];
+    },
+    pageKey: function () {
+      return inMessages() ? 'messages' : '';
     },
     heuristics: HEURISTICS,
     globals: {
