@@ -2126,6 +2126,9 @@ console.log('\ntiktok.com as of October 2026, signed out (test/fixtures/tiktok.h
   ok('…the poster only: an author named in the overlay hides no video by its name', !by('one-column-item-0') && !by('one-column-item-1'));
   const counts = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'counts').css;
   ok('Counts still finds the numbers in the overlay', counts.some(sel => $$('ov-likes').matches(sel)));
+  const music = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'music').css;
+  ok('Sound links finds the overlay\'s sound link, not its hashtags', music.some(sel => $$('ov-music').matches(sel)) &&
+    !music.some(sel => w.document.querySelector('a[href="/tag/stretch"]').matches(sel)));
 }
 
 /* ---------------------------------------------- pixiv.net, November 2026 -- */

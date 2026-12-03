@@ -43,7 +43,8 @@
       id: 'music',
       group: 'Videos',
       label: 'Sound links',
-      css: ['[data-e2e="video-music"]']
+      /* The newer player's overlay has no hook on it, only the link. */
+      css: ['[data-e2e="video-music"]', '[data-e2e="anchoring-description-layer"] a[href^="/music/"]']
     },
     SITES.common.noAutoplay('Videos'),
     {
