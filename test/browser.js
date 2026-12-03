@@ -164,6 +164,7 @@ async function until(fn, timeout = 3000) {
     ok('an ordinary post stays', !(await isHidden('u-organic')));
     ok('a post with Follow in its title is hidden', await isHidden('u-sug'));
     ok('a friend sharing a page post stays', !(await isHidden('u-shared')));
+    ok('so does a friend\'s post with "and 3 others" in its title', !(await isHidden('u-others')) && !(await isHidden('u-others-vi')));
     ok('people you may know is hidden', await isHidden('u-pymk'));
     ok('group suggestions are hidden', await isHidden('u-groups'));
     ok('the Reels shelf is hidden', await isHidden('u-reels'));
