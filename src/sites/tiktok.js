@@ -13,8 +13,10 @@
  * Seen signed out in December 2026: "Get coins" is among the menu's
  * utilities (side-nav-utilities-get-coin), and For You is a new player
  * whose author, description and counts sit in one overlay beside the
- * videos (anchoring-chrome-host), not inside each article. There word
- * blocks find no description and a picked video finds no author.
+ * videos (anchoring-chrome-host), not inside each article. Each article
+ * holds only the player, whose poster's alt is the description: word
+ * blocks read it there (words below). A picked video still finds no author,
+ * which only the overlay names.
  */
 (function (root) {
   'use strict';
@@ -41,7 +43,8 @@
       id: 'music',
       group: 'Videos',
       label: 'Sound links',
-      css: ['[data-e2e="video-music"]']
+      /* The newer player's overlay has no hook on it, only the link. */
+      css: ['[data-e2e="video-music"]', '[data-e2e="anchoring-description-layer"] a[href^="/music/"]']
     },
     SITES.common.noAutoplay('Videos'),
     {
@@ -66,10 +69,18 @@
     };
   }
 
+  /* The newer player's description, in the poster's alt. The older one
+   * carries it as text too; reading it twice changes nothing. */
+  function words(video) {
+    var poster = video.querySelector('[data-e2e="feed-video"] img[alt]');
+    return poster ? poster.getAttribute('alt') : '';
+  }
+
   SITES.register({
     id: 'tiktok',
     units: VIDEO,
     presets: PRESETS,
+    words: words,
     picker: {
       authorOf: authorOf,
       attrs: ['data-e2e'],

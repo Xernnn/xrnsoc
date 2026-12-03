@@ -39,6 +39,15 @@
   var pending = false;
   var jsRules = [];        // active heuristics, recomputed on apply()
   var keywords = [];       // compiled once per apply(), not once per frame
+  var offHere = {};        // switches the pack leaves off on this page
+
+  /* A switch is on here when it is on in the settings and the site's pack
+   * does not leave it off on this page (site.leaveOut: Facebook's chats keep
+   * the reels and short lines friends send). A pack whose leaveOut reads the
+   * address gives a pageKey that changes with it, so a new page redoes it. */
+  function onHere(s, id) {
+    return !!s.presets[id] && !offHere[id];
+  }
 
   /* ------------------------------------------------------------ styles -- */
 
@@ -106,7 +115,7 @@
     var selectors = [];
 
     site.presets.forEach(function (rule) {
-      if (!s.presets[rule.id]) return;
+      if (!onHere(s, rule.id)) return;
       if (rule.css) selectors = selectors.concat(rule.css);
       /* A rule's own CSS, or a function of the settings that writes it
        * (Pause feed's bar names its number). */
@@ -217,7 +226,7 @@
     var out = {};
     if (!s.enabled) return out;
     site.presets.forEach(function (rule) {
-      if (!s.presets[rule.id] || !rule.shadow) return;
+      if (!onHere(s, rule.id) || !rule.shadow) return;
       rule.shadow.forEach(function (sh) {
         out[sh.host] = (out[sh.host] || '') + sh.css + '\n';
       });
@@ -296,6 +305,18 @@
     var node;
     while ((node = walker.nextNode())) out += node.nodeValue;
     return out;
+  }
+
+  /* Words a unit holds outside its text, which word blocks read too: a pack
+   * may name them (site.words). TikTok's newer player keeps a video's
+   * description only in its poster's alt text. */
+  function wordsOf(unit) {
+    return (site && site.words && site.words(unit)) || '';
+  }
+
+  /* How much a unit says, to tell an empty shell and a change. */
+  function sizeOf(unit) {
+    return unit.textContent.length + wordsOf(unit).length;
   }
 
   /* A comment, or a shared post quoted inside this one. */
@@ -664,7 +685,7 @@
 
   function runGlobalHeuristics(s) {
     globalIds().forEach(function (id) {
-      if (!s.presets[id]) return;
+      if (!onHere(s, id)) return;
       try {
         site.globals[id](api);
       } catch (e) { /* one bad rule must not stop the others */ }
@@ -741,7 +762,10 @@
         return head;
       },
       text: function () {
-        if (text === null) text = readableText(unit);
+        if (text === null) {
+          var words = wordsOf(unit);
+          text = readableText(unit) + (words ? '\n' + words : '');
+        }
         return text;
       },
       unsure: function () { unsure = true; },
@@ -829,7 +853,7 @@
     });
     dirty.clear();
     changed.forEach(function (unit) {
-      if (unit.__bfxLen !== unit.textContent.length) unit.__bfxGen = 0;
+      if (unit.__bfxLen !== sizeOf(unit)) unit.__bfxGen = 0;
     });
     relabelled.forEach(function (t) {
       var unit = unitOf(t);
@@ -868,7 +892,7 @@
           continue;
         }
         /* An empty shell: a post not rendered yet, or one scrolled away. */
-        var len = unit.textContent.length;
+        var len = sizeOf(unit);
         if (!len) continue;
 
         var ctx = unitContext(unit);
@@ -953,7 +977,7 @@
     if (!s.enabled) return false;
     if (jsRules.length || keywords.length || hasShadowRules()) return true;
     if (VIDEO_HOSTS && s.presets.noAutoplay) return true;
-    return globalIds().some(function (id) { return s.presets[id]; });
+    return globalIds().some(function (id) { return onHere(s, id); });
   }
 
   /* ------------------------------------------------------------- stats -- */
@@ -1009,7 +1033,7 @@
     });
 
     site.presets.forEach(function (rule) {
-      if (!state.presets[rule.id] || rule.behavior) return;
+      if (!onHere(state, rule.id) || rule.behavior) return;
       if (!rule.css && !rule.js && !(site.globals && site.globals[rule.id])) return;
       var seen = new Set(tagged[rule.id] || []);
       var broken = [];
@@ -1105,10 +1129,12 @@
   /* Everything again, from the settings in `state`. */
   function judge() {
     pageKey = keyOfPage();
+    offHere = {};
+    (site.leaveOut ? site.leaveOut(state) || [] : []).forEach(function (id) { offHere[id] = true; });
     generation++;
 
     jsRules = state.enabled
-      ? site.presets.filter(function (r) { return r.js && state.presets[r.id] && heuristic(r.js.kind); })
+      ? site.presets.filter(function (r) { return r.js && onHere(state, r.id) && heuristic(r.js.kind); })
       : [];
     keywords = state.enabled && state.keywords.enabled ? compileKeywords(state.keywords.terms) : [];
 

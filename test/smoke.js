@@ -1267,6 +1267,9 @@ console.log('\nfacebook.com as of October 2026 (test/fixtures/feed.html)');
   ok('an issue ad is caught by its "Sponsored" text', by('u-issue') === 'sponsored', 'got ' + by('u-issue'));
   ok('a post with Follow in its title is suggested', by('u-sug') === 'suggested', 'got ' + by('u-sug'));
   ok('a friend sharing a page post is not', shown('u-shared'), 'hidden by ' + by('u-shared'));
+  ok('nor is a friend\'s post whose title opens "and 3 others" as a button', shown('u-others') && shown('u-others-vi'),
+    'hidden by ' + by('u-others') + ' / ' + by('u-others-vi'));
+  ok('a Join button in the title, in any language, still marks a group you are not in', by('u-join') === 'suggested', 'got ' + by('u-join'));
   ok('people you may know, in Vietnamese, is caught by its repeated buttons', by('u-pymk') === 'pymk', 'got ' + by('u-pymk'));
   ok('group suggestions under an unknown heading are caught too', by('u-groups') === 'pymk', 'got ' + by('u-groups'));
   ok('the Reels shelf goes as a whole', by('u-reels') === 'reels', 'got ' + by('u-reels'));
@@ -1428,6 +1431,30 @@ console.log('\nfacebook.com as of October 2026 (test/fixtures/feed.html)');
   await frame();
   ok('the feed switch hides the box around every post and the loading skeleton',
     by('feedbox') === 'feed' && $$('loading').closest('[data-bfx-hidden-by]') !== null, 'got ' + by('feedbox'));
+}
+
+/* --------------------------------------------- facebook.com/messages -- */
+console.log('\nfacebook.com/messages, the chats messenger.com sends you to (test/fixtures/facebook-messages.html)');
+{
+  const m = boot(fs.readFileSync(path.join(__dirname, 'fixtures/facebook-messages.html'), 'utf8'), 'https://www.facebook.com/messages/t/111/');
+  const $$ = id => m.document.getElementById(id);
+  const hidden = () => Array.from(m.document.querySelectorAll('[data-bfx-hidden-by]')).map(e => (e.id || e.localName) + ':' + e.getAttribute('data-bfx-hidden-by'));
+  const cssHides = id => m.document.getElementById('bfx-style').textContent.split('\n').some(line => {
+    const sel = line.slice(0, line.lastIndexOf('{'));
+    try { return /display:none/.test(line) && $$(id).matches(sel); } catch (e) { return false; }
+  });
+  m.BFX_ENGINE.apply(m.BFX_STORE.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
+  await frame();
+  ok('in a chat, a reel a friend sent stays', !cssHides('m-reel-link'));
+  ok('…and so does a message that is only "Ad" or "Sponsored"', !hidden().length, hidden().join());
+  m.history.pushState(null, '', '/');
+  m.BFX_ENGINE.route();
+  await frame();
+  ok('back on the feed, links to reels go again', cssHides('m-reel-link'));
+  m.history.pushState(null, '', '/messages/t/111/');
+  m.BFX_ENGINE.route();
+  await frame();
+  ok('…and in the chat again they stay', !cssHides('m-reel-link'));
 }
 
 /* ---------------------------------------------- reddit.com, October 2026 -- */
@@ -2080,6 +2107,28 @@ console.log('\ntiktok.com as of October 2026, signed out (test/fixtures/tiktok.h
   const pick = w.BFX_PICKER.selectorFor($$('v-1'));
   const hits = Array.from(w.document.querySelectorAll(pick.selector)).map(e => e.id);
   ok('picking a video means that account, not one whose name starts the same → ' + pick.author, pick.author === '@gina_example' && hits.join() === 'v-1', hits.join());
+}
+{
+  /* The newer player (December 2026): each article holds only the player,
+   * whose poster's alt is the description; the overlay names the video in
+   * view. */
+  const html = fs.readFileSync(path.join(__dirname, 'fixtures/tiktok-player.html'), 'utf8');
+  const w = boot(html, 'https://www.tiktok.com/foryou');
+  const $$ = id => w.document.getElementById(id);
+  const by = id => $$(id).getAttribute('data-bfx-hidden-by');
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
+  await frame();
+  ok('in the newer player, word blocks read the description on the poster', by('one-column-item-1') === 'keyword',
+    'got ' + by('one-column-item-1'));
+  ok('…and leave the other videos and the overlay alone', !by('one-column-item-0') && !$$('overlay').closest('[data-bfx-hidden-by]'));
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ keywords: { enabled: true, terms: ['gina'] } }));
+  await frame();
+  ok('…the poster only: an author named in the overlay hides no video by its name', !by('one-column-item-0') && !by('one-column-item-1'));
+  const counts = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'counts').css;
+  ok('Counts still finds the numbers in the overlay', counts.some(sel => $$('ov-likes').matches(sel)));
+  const music = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'music').css;
+  ok('Sound links finds the overlay\'s sound link, not its hashtags', music.some(sel => $$('ov-music').matches(sel)) &&
+    !music.some(sel => w.document.querySelector('a[href="/tag/stretch"]').matches(sel)));
 }
 
 /* ---------------------------------------------- pixiv.net, November 2026 -- */

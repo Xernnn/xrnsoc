@@ -99,6 +99,10 @@ recommended channels; pixiv hides Premium offers; and MangaDex hides its
 "Advertise" link. TikTok starts with only *Coins and CapCut* on, since it
 has no ad switch yet. Every other switch starts off.
 
+Messages are left alone: in Facebook's chats (facebook.com/messages, where
+messenger.com now goes) and Instagram's, a reel or a word someone sends you
+stays.
+
 ## Install
 
 ### Chrome, Edge, Brave and other Chromium browsers
@@ -334,7 +338,7 @@ all of them.
   to run them.
 - **TikTok has no ad switch yet.** Its ads haven't been measured on a
   signed-in feed. Hide them with the picker for now. On TikTok's newer For You
-  player, word blocks and picking a video's account find nothing yet.
+  player, picking a video can't find its account yet.
 - **Some switches depend on words in the page.** A few Facebook switches
   outside the feed (Marketplace, Notifications, chat) read English labels.
   LinkedIn ads are found by their "Promoted" label, matched in 14 languages.

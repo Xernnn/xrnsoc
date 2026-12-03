@@ -518,6 +518,11 @@
     return pending ? 'unknown' : null;
   }
 
+  /* A Follow or Join button names an action: no digit in it. */
+  function isFollow(button) {
+    return !/\p{Nd}/u.test(button.textContent || '');
+  }
+
   var HEURISTICS = {
     /* Ads in the feed. Independent signals, because any one of them can
      * disappear in a Facebook deploy: the explainer link, the word-joiner
@@ -541,10 +546,14 @@
      * person you do not follow now has a Follow button inside its title (Join,
      * for a group) — no text needed, so any language. Only the first title
      * counts: a friend sharing a page's post carries the page's title, with
-     * its own Follow button, further down. */
+     * its own Follow button, further down. A button with a number in it is
+     * not Follow or Join but a list to open: "is with Ann and 3 others". */
     suggested: function (unit, rule, ctx, api) {
       var title = unit.querySelector('h4');
-      if (title && title.querySelector('[role="button"]')) return true;
+      var buttons = title ? title.querySelectorAll('[role="button"]') : [];
+      for (var i = 0; i < buttons.length; i++) {
+        if (isFollow(buttons[i])) return true;
+      }
       return api.feedText(unit, rule, ctx);
     },
 
@@ -792,6 +801,18 @@
    * address bar sends you back to the feed instead of playing. */
   var REEL_PATH = /^\/reels?(\/|$)/;
 
+  /* Chats: facebook.com/messages/, where messenger.com now sends you. What
+   * someone sends you there is yours to see, as in Instagram's messages: a
+   * reel a friend sent (the Reels rule hides every link to a reel), and a
+   * message that is only "Ad" or "Sponsored" (the ad sweep reads every short
+   * line of the main column). Words and the per-post rules leave chats alone
+   * too. The rest (top bar, badges, sidebars, chat heads) works as anywhere. */
+  var CHAT_OFF = ['reels', 'adSweep'];
+
+  function inMessages() {
+    return /^\/messages(\/|$)/.test(location.pathname) || /(^|\.)messenger\.com$/.test(location.hostname);
+  }
+
   SITES.register({
     id: 'facebook',
     units: UNITS,
@@ -810,7 +831,13 @@
     /* A comment or a quoted share: the post around it is judged with
      * everything it contains, so judging it again only adds misfires. */
     skip: function (unit) {
-      return !!(unit.parentElement && unit.parentElement.closest('[role="article"]'));
+      return inMessages() || !!(unit.parentElement && unit.parentElement.closest('[role="article"]'));
+    },
+    leaveOut: function () {
+      return inMessages() ? CHAT_OFF : [];
+    },
+    pageKey: function () {
+      return inMessages() ? 'messages' : '';
     },
     heuristics: HEURISTICS,
     globals: {
