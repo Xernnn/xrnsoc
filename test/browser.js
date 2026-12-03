@@ -980,11 +980,18 @@ async function until(fn, timeout = 3000) {
     ok('the coins offer and CapCut tags go by default; the video stays', await until(() => isHidden('coins')) && await isHidden('capcut') && !(await isHidden('v-1')));
     ok('…and the menu\'s coins offer, but not its other buttons', await isHidden('coins-side') && !(await isHidden('get-app')) && !(await isHidden('nav-profile')));
     const ttOnly = list => setState(`s => { const p = s.sites.tiktok.presets; ${JSON.stringify(ttIds)}.forEach(k => { p[k] = false; }); ${list.map(id => `p.${id} = true;`).join(' ')} }`);
-    for (const [id, what, hide, keep] of [
+    for (const [id, what, hide, keep, query] of [
       ['counts', 'the counts', ['likes-1'], ['desc-1']],
       ['music', 'the sound link', ['music-1'], ['desc-1']],
-      ['navExtras', 'LIVE and Short dramas', ['nav-live', 'nav-drama'], ['nav-profile']]
+      ['navExtras', 'LIVE and Short dramas', ['nav-live', 'nav-drama'], ['nav-profile']],
+      /* The newer player, from here on. */
+      ['counts', 'the counts in the newer player', ['ov-likes'], ['ov-desc'], '?player'],
+      ['music', 'the sound link in the newer player', ['ov-music'], ['ov-desc']]
     ]) {
+      if (query) {
+        await page.goto('https://www.tiktok.com/foryou' + query, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#bfx-style');
+      }
       await ttOnly([id]);
       const hid = await until(async () => { for (const g of hide) if (!(await isHidden(g))) return false; return true; });
       let keeps = true;
