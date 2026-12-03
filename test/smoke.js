@@ -2108,6 +2108,25 @@ console.log('\ntiktok.com as of October 2026, signed out (test/fixtures/tiktok.h
   const hits = Array.from(w.document.querySelectorAll(pick.selector)).map(e => e.id);
   ok('picking a video means that account, not one whose name starts the same → ' + pick.author, pick.author === '@gina_example' && hits.join() === 'v-1', hits.join());
 }
+{
+  /* The newer player (December 2026): each article holds only the player,
+   * whose poster's alt is the description; the overlay names the video in
+   * view. */
+  const html = fs.readFileSync(path.join(__dirname, 'fixtures/tiktok-player.html'), 'utf8');
+  const w = boot(html, 'https://www.tiktok.com/foryou');
+  const $$ = id => w.document.getElementById(id);
+  const by = id => $$(id).getAttribute('data-bfx-hidden-by');
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ keywords: { enabled: true, terms: ['crypto'] } }));
+  await frame();
+  ok('in the newer player, word blocks read the description on the poster', by('one-column-item-1') === 'keyword',
+    'got ' + by('one-column-item-1'));
+  ok('…and leave the other videos and the overlay alone', !by('one-column-item-0') && !$$('overlay').closest('[data-bfx-hidden-by]'));
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ keywords: { enabled: true, terms: ['gina'] } }));
+  await frame();
+  ok('…the poster only: an author named in the overlay hides no video by its name', !by('one-column-item-0') && !by('one-column-item-1'));
+  const counts = w.BFX_SITES.get('tiktok').presets.find(r => r.id === 'counts').css;
+  ok('Counts still finds the numbers in the overlay', counts.some(sel => $$('ov-likes').matches(sel)));
+}
 
 /* ---------------------------------------------- pixiv.net, November 2026 -- */
 console.log('\npixiv.net as of November 2026, both apps (test/fixtures/pixiv.html)');

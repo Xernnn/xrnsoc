@@ -307,6 +307,18 @@
     return out;
   }
 
+  /* Words a unit holds outside its text, which word blocks read too: a pack
+   * may name them (site.words). TikTok's newer player keeps a video's
+   * description only in its poster's alt text. */
+  function wordsOf(unit) {
+    return (site && site.words && site.words(unit)) || '';
+  }
+
+  /* How much a unit says, to tell an empty shell and a change. */
+  function sizeOf(unit) {
+    return unit.textContent.length + wordsOf(unit).length;
+  }
+
   /* A comment, or a shared post quoted inside this one. */
   function isNestedArticle(el, unit) {
     if (el.getAttribute('role') !== 'article' || el === unit) return false;
@@ -750,7 +762,10 @@
         return head;
       },
       text: function () {
-        if (text === null) text = readableText(unit);
+        if (text === null) {
+          var words = wordsOf(unit);
+          text = readableText(unit) + (words ? '\n' + words : '');
+        }
         return text;
       },
       unsure: function () { unsure = true; },
@@ -838,7 +853,7 @@
     });
     dirty.clear();
     changed.forEach(function (unit) {
-      if (unit.__bfxLen !== unit.textContent.length) unit.__bfxGen = 0;
+      if (unit.__bfxLen !== sizeOf(unit)) unit.__bfxGen = 0;
     });
     relabelled.forEach(function (t) {
       var unit = unitOf(t);
@@ -877,7 +892,7 @@
           continue;
         }
         /* An empty shell: a post not rendered yet, or one scrolled away. */
-        var len = unit.textContent.length;
+        var len = sizeOf(unit);
         if (!len) continue;
 
         var ctx = unitContext(unit);
