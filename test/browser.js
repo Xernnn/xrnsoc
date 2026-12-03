@@ -101,6 +101,7 @@ async function until(fn, timeout = 3000) {
     const instagramExploreDoc = fs.readFileSync(path.join(fixtures, 'instagram-explore.html'), 'utf8');
     const twitchDoc = fs.readFileSync(path.join(fixtures, 'twitch.html'), 'utf8');
     const tiktokDoc = fs.readFileSync(path.join(fixtures, 'tiktok.html'), 'utf8');
+    const tiktokPlayerDoc = fs.readFileSync(path.join(fixtures, 'tiktok-player.html'), 'utf8');
     const pixivDoc = fs.readFileSync(path.join(fixtures, 'pixiv.html'), 'utf8');
     const mangadexDoc = fs.readFileSync(path.join(fixtures, 'mangadex.html'), 'utf8');
     const page = await browser.newPage();
@@ -120,7 +121,7 @@ async function until(fn, timeout = 3000) {
       } else if (/(^|\.)twitch\.tv$/.test(url.hostname) && req.resourceType() === 'document') {
         req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: twitchDoc });
       } else if (/(^|\.)tiktok\.com$/.test(url.hostname) && req.resourceType() === 'document') {
-        req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: tiktokDoc });
+        req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: url.searchParams.has('player') ? tiktokPlayerDoc : tiktokDoc });
       } else if (/(^|\.)pixiv\.net$/.test(url.hostname) && req.resourceType() === 'document') {
         req.respond({ status: 200, contentType: 'text/html; charset=utf-8', body: pixivDoc });
       } else if (/(^|\.)mangadex\.org$/.test(url.hostname) && req.resourceType() === 'document') {
@@ -164,6 +165,7 @@ async function until(fn, timeout = 3000) {
     ok('an ordinary post stays', !(await isHidden('u-organic')));
     ok('a post with Follow in its title is hidden', await isHidden('u-sug'));
     ok('a friend sharing a page post stays', !(await isHidden('u-shared')));
+    ok('so does a friend\'s post with "and 3 others" in its title', !(await isHidden('u-others')) && !(await isHidden('u-others-vi')));
     ok('people you may know is hidden', await isHidden('u-pymk'));
     ok('group suggestions are hidden', await isHidden('u-groups'));
     ok('the Reels shelf is hidden', await isHidden('u-reels'));
@@ -312,6 +314,19 @@ async function until(fn, timeout = 3000) {
     await sleep(500);
     ok('with the Reels rule off, the reel stays open', new URL(page.url()).pathname === '/reel/123456/', page.url());
 
+    /* ------------------------------------------------------------- chats -- */
+    console.log('\nchats on facebook.com/messages');
+    await resetState();
+    served = fs.readFileSync(path.join(fixtures, 'facebook-messages.html'), 'utf8');
+    await page.goto('https://www.facebook.com/messages/t/111/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#bfx-style');
+    await sleep(400);
+    ok('a reel a friend sent stays, with Reels on', !(await isHidden('m-reel-link')));
+    ok('and so do messages that are only "Ad" or "Sponsored"', !(await isHidden('m-ad')) && !(await isHidden('m-sponsored')));
+    await page.evaluate(() => history.pushState(null, '', '/'));
+    ok('moving to the feed in the same tab, links to reels go again', await until(() => isHidden('m-reel-link')));
+    served = fs.readFileSync(path.join(fixtures, 'feed.html'), 'utf8');
+
     /* ---------------------------------------------------------- pause feed -- */
     console.log('\npause feed');
     await resetState();
@@ -448,8 +463,14 @@ async function until(fn, timeout = 3000) {
 
     /* Pause feed's number, beside its switch, reaching the open tab. */
     served = fs.readFileSync(path.join(fixtures, 'facebook-pause.html'), 'utf8');
+    /* The tab sits behind the popup, where it scans on a timer: let it take
+     * its first ten before the number changes, or the number it ends up on
+     * depends on whether that timer beat the clicks below. */
     await setState('s => { s.sites.facebook.presets.feedPause = true; }');
     await load();
+    const barAt = (id, n) => until(async () => !(await isHidden(id)) &&
+      new RegExp('Paused · ' + n + ' more').test(await barOf(id)) && await isHidden('p-' + id.slice(2)));
+    await barAt('w-12', 10);
     await popup.click('.group[data-group="Feed"] .group-main');
     const amount = '#groups .rule .amount';
     ok('Pause feed\'s row has its number beside the switch, 10 to start', await until(async () =>
@@ -457,6 +478,8 @@ async function until(fn, timeout = 3000) {
     await popup.click(amount + ' [aria-label="More"]');
     ok('+ saves one more', await until(async () => (await fbNow()).amounts.feedPause === 11) &&
       (await popup.$eval(amount + ' input', i => i.value)) === '11');
+    ok('the open Facebook tab takes it with no reload: eleven posts, then a bar that says 11', await barAt('w-13', 11),
+      await barOf('w-13'));
     await popup.$eval(amount + ' input', i => { i.focus(); i.value = ''; });
     await popup.type(amount + ' input', '5');
     await popup.keyboard.press('Enter');
@@ -464,8 +487,8 @@ async function until(fn, timeout = 3000) {
     ok('…leaving the switch on', (await fbNow()).presets.feedPause === true &&
       await popup.$eval('#groups .rule:has(.amount) .switch input', i => i.checked));
     await page.bringToFront();
-    ok('the open Facebook tab takes it with no reload: five posts, then a bar that says 5', await until(async () =>
-      await isHidden('w-8') && !(await isHidden('w-6')) && /Paused · 5 more/.test(await barOf('w-7'))), await barOf('w-7'));
+    ok('…and a lower number too: the bar says 5, and no post already showing goes', await barAt('w-13', 5) &&
+      !(await isHidden('w-12')) && await isHidden('w-14'), await barOf('w-13'));
     await popup.bringToFront();
     served = fs.readFileSync(path.join(fixtures, 'feed.html'), 'utf8');
     await setState('s => { s.sites.facebook.presets.feedPause = false; s.sites.facebook.amounts.feedPause = 10; }');
@@ -957,11 +980,18 @@ async function until(fn, timeout = 3000) {
     ok('the coins offer and CapCut tags go by default; the video stays', await until(() => isHidden('coins')) && await isHidden('capcut') && !(await isHidden('v-1')));
     ok('…and the menu\'s coins offer, but not its other buttons', await isHidden('coins-side') && !(await isHidden('get-app')) && !(await isHidden('nav-profile')));
     const ttOnly = list => setState(`s => { const p = s.sites.tiktok.presets; ${JSON.stringify(ttIds)}.forEach(k => { p[k] = false; }); ${list.map(id => `p.${id} = true;`).join(' ')} }`);
-    for (const [id, what, hide, keep] of [
+    for (const [id, what, hide, keep, query] of [
       ['counts', 'the counts', ['likes-1'], ['desc-1']],
       ['music', 'the sound link', ['music-1'], ['desc-1']],
-      ['navExtras', 'LIVE and Short dramas', ['nav-live', 'nav-drama'], ['nav-profile']]
+      ['navExtras', 'LIVE and Short dramas', ['nav-live', 'nav-drama'], ['nav-profile']],
+      /* The newer player, from here on. */
+      ['counts', 'the counts in the newer player', ['ov-likes'], ['ov-desc'], '?player'],
+      ['music', 'the sound link in the newer player', ['ov-music'], ['ov-desc']]
     ]) {
+      if (query) {
+        await page.goto('https://www.tiktok.com/foryou' + query, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#bfx-style');
+      }
       await ttOnly([id]);
       const hid = await until(async () => { for (const g of hide) if (!(await isHidden(g))) return false; return true; });
       let keeps = true;
@@ -970,6 +1000,13 @@ async function until(fn, timeout = 3000) {
       const back = await until(async () => { for (const g of hide) if (await isHidden(g)) return false; return true; });
       ok(`tiktok ${id}: hides ${what}, keeps the rest, and gives it back when off`, hid && keeps && back);
     }
+    await resetState();
+    /* The newer player: the description is only the poster's alt. */
+    await setState('s => { s.keywords.enabled = true; s.keywords.terms = ["crypto"]; }');
+    await page.goto('https://www.tiktok.com/foryou?player', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#bfx-style');
+    ok('in the newer player, a word in the description hides that video, and only that one',
+      await until(() => isHidden('one-column-item-1')) && !(await isHidden('one-column-item-0')) && !(await isHidden('overlay')));
     await resetState();
 
     /* --------------------------------------------------------------- pixiv -- */
