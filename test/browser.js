@@ -311,6 +311,19 @@ async function until(fn, timeout = 3000) {
     ok('"crypt" in quotes leaves a post about CRYPTO alone', !(await isHidden('u-kw')));
     await setState('s => { s.keywords.terms = ["\\"crypto\\""]; }');
     ok('…and "crypto" in quotes hides it', await until(() => isHidden('u-kw')));
+    /* The site writes the accents apart from their letters. */
+    await page.evaluate(() => {
+      document.querySelector('#u-kw [data-ad-preview="message"]').textContent = 'Lịch bóng đá cuối tuần'.normalize('NFD');
+    });
+    const shown = () => until(async () => !(await isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["bõng"]; }');
+    ok('a word with other accents leaves a post with bóng đá alone', await shown());
+    await setState('s => { s.keywords.terms = ["bong da"]; }');
+    ok('…while "bong da" hides it, written with the accents apart', await until(() => isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["bõng"]; }');
+    await shown();
+    await setState('s => { s.keywords.terms = ["\\"bóng\\""]; }');
+    ok('…and so does "bóng" in quotes, typed as one character each', await until(() => isHidden('u-kw')));
 
     /* ---------------------------------------------------------- reel pages -- */
     console.log('\nreel pages');

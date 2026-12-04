@@ -351,22 +351,40 @@
     return m && slowPattern(m[1]) ? m[1] : t;
   }
 
+  /* Text with its accents taken off, for words typed without them: "bóng
+   * đá" reads as "bong da". Đ is a letter of its own, not a d with a mark,
+   * so it is changed by hand. */
+  function fold(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
+  }
+
+  /* Lower case, and in one Unicode form: a keyboard writes "á" as one
+   * character, a site may write it as "a" and the accent after it. */
+  function plainForm(text) {
+    return text.normalize('NFC').toLowerCase();
+  }
+
   /* A plain word as the engine looks for it. In "quotes" it is a whole word
    * (or phrase): "ai" leaves "said" and "maid" alone. Without them it is
    * found inside other words, as it always was. Curly quotes count, since
-   * phone keyboards type them. */
-  var QUOTED = /^["“„](.*\S.*)["”“]$/;
+   * phone keyboards type them.
+   * A word typed without accents (`blind`) is looked for in the text with
+   * its accents taken off, so "bong da" finds "bóng đá"; one typed with
+   * them must match them, so "má" leaves "ma" and "mà" alone. */
+  var QUOTED = /^["\u201c\u201e](.*\S.*)["\u201d\u201c]$/;
 
   function word(term) {
     var t = String(term).trim();
     var q = QUOTED.exec(t);
-    return { text: (q ? q[1].trim() : t).toLowerCase(), whole: !!q, source: t };
+    var text = plainForm(q ? q[1].trim() : t);
+    return { text: text, whole: !!q, blind: fold(text) === text, source: t };
   }
 
   /* A letter, digit or mark: what a whole word may not touch. */
   var WORDISH = /[\p{L}\p{N}\p{M}_]/u;
 
-  /* Whether `w` (from word()) is in `text`, which is already lower case. A
+  /* Whether `w` (from word()) is in `text`, which is in plainForm(), and
+   * folded too for a word that is `blind`. A
    * whole word needs a break before and after it, at each end that is a
    * letter itself: "c++" in quotes still matches "c++," and "c++ dev". */
   function wordIn(w, text) {
@@ -481,6 +499,8 @@
     cleanTerm: cleanTerm,
     word: word,
     wordIn: wordIn,
+    fold: fold,
+    plainForm: plainForm,
     toBackup: toBackup,
     fromBackup: fromBackup
   };
