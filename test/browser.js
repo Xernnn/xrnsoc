@@ -539,7 +539,10 @@ async function until(fn, timeout = 3000) {
       /A picked thing/.test(await popup.$eval('#custom', n => n.textContent)) && await popup.$eval('#pickedPip', n => n.textContent) === '1'));
     await popup.select('#custom .scope', 'path');
     ok('its scope can be changed', await until(async () => (await fbNow()).custom[0].scope === 'path'));
-    await popup.click('#custom .delete');
+    /* Clicked in one go, as the words above are: the list is drawn again
+     * when the tab's counts come back, and a button found first could be
+     * gone by the click. */
+    await popup.evaluate(() => document.querySelector('#custom .delete').click());
     ok('and it can be deleted', await until(async () => (await fbNow()).custom.length === 0));
     ok('…with Undo up', await until(() => popup.$eval('#undo', b => !b.hidden)));
     await popup.click('#undo');
