@@ -707,8 +707,10 @@
   /* The term that matched, or null. */
   function matchKeyword(unit, ctx) {
     var raw = ctx.text();
-    var text = raw.toLowerCase();
-    if (!text) return null;
+    if (!raw) return null;
+    raw = raw.normalize('NFC');
+    var text = STORE.plainForm(raw);
+    var folded = null;     // made only when a word typed without accents asks
     var head = raw.length > REGEX_TEXT_MAX ? raw.slice(0, REGEX_TEXT_MAX) : raw;
     for (var i = 0; i < keywords.length; i++) {
       var term = keywords[i];
@@ -718,8 +720,11 @@
         hit = term.re.test(head);
         if (Date.now() - started > REGEX_MS) {
           tooSlow[term.source] = true;
-          keywords[i] = { text: term.source.toLowerCase(), whole: false, source: term.source };
+          keywords[i] = { text: STORE.plainForm(term.source), whole: false, blind: false, source: term.source };
         }
+      } else if (term.blind) {
+        if (folded === null) folded = STORE.fold(text);
+        hit = STORE.wordIn(term, folded);
       } else {
         hit = STORE.wordIn(term, text);
       }

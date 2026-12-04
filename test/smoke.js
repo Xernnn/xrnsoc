@@ -614,6 +614,40 @@ const hiddenFor = async (posts, terms) => {
   ok('…while ai without them hides all four, as it did', bare.join() === 'said,ai,made,maid', bare.join());
 }
 
+/* "bong da" missed "bóng đá", and a word typed with xrnkey (one character
+ * for "á") missed the same word a site wrote as "a" and the accent after
+ * it. A word typed without accents now reads the text without them; one
+ * typed with them reads it in the same Unicode form. */
+console.log('\naccents');
+{
+  const S = BFX_STORE;
+  /* As the engine reads a post for a word. */
+  const has = (term, text) => {
+    const w = S.word(term);
+    const form = S.plainForm(text);
+    return S.wordIn(w, w.blind ? S.fold(form) : form);
+  };
+  const NFD = s => s.normalize('NFD');
+  ok('accents come off, and đ is a d', S.fold('Bóng Đá đẹp') === 'Bong Da dep' && S.fold(NFD('Tiếng Việt')) === 'Tieng Viet');
+  ok('a word typed without accents finds the text with them', has('bong da', 'Kết quả bóng đá tối nay') && has('Bong Da', 'BÓNG ĐÁ'));
+  ok('…written either way', has('bong da', NFD('Lịch bóng đá')));
+  ok('a word typed with accents finds them written either way', has('bóng đá', 'Kết quả bóng đá') && has('bóng đá', NFD('Kết quả bóng đá')) &&
+    has(NFD('bóng đá'), 'Kết quả bóng đá'));
+  ok('…but only those accents: "má" leaves "ma" and "mà" alone', has('má', 'Má ơi') && !has('má', 'con ma') && !has('má', 'mà thôi'));
+  ok('…while "ma" without them finds all three', has('ma', 'má') && has('ma', 'mà') && has('ma', NFD('mã')));
+  ok('quotes and no accents together: "da" is the word đá, not the start of đang',
+    has('"da"', 'bóng đá') && !has('"da"', 'đang đi') && has('"đang"', 'Đang đi') && !has('"đang"', 'dang dở'));
+  ok('a word in another alphabet is left as it is', has('ДОМ', 'мой дом') && has('東京', '東京タワー'));
+
+  const posts = { nfc: 'Kết quả bóng đá tối nay', nfd: NFD('Lịch bóng đá cuối tuần'), other: 'Hoa đẹp quá', bare: 'bong da 24h' };
+  const blind = await hiddenFor(posts, ['bong da']);
+  ok('on a page, "bong da" hides the posts with bóng đá, however written, and without accents', blind.join() === 'nfc,nfd,bare', blind.join());
+  const typed = await hiddenFor(posts, ['bóng đá']);
+  ok('…and "bóng đá" those with it, however written, but not the one without', typed.join() === 'nfc,nfd', typed.join());
+  const pattern = await hiddenFor(posts, ['/lịch bóng/i']);
+  ok('a /regex/ with accents finds text written with the accent apart', pattern.join() === 'nfd', pattern.join());
+}
+
 /* Every change of settings, and every new address, showed everything hidden
  * and judged every post again, in every open tab of every site: a switch
  * flipped for Reddit did that on Facebook, and so did opening and closing a
