@@ -718,20 +718,20 @@
         hit = term.re.test(head);
         if (Date.now() - started > REGEX_MS) {
           tooSlow[term.source] = true;
-          keywords[i] = { text: term.source.toLowerCase(), source: term.source };
+          keywords[i] = { text: term.source.toLowerCase(), whole: false, source: term.source };
         }
       } else {
-        hit = text.indexOf(term.text) !== -1;
+        hit = STORE.wordIn(term, text);
       }
       if (hit) return term.source;
     }
     return null;
   }
 
-  /* Accepts plain words or /regex/flags. A pattern that could freeze the
-   * tab (STORE.slowPattern) is a plain word, as one that isn't valid is:
-   * the popup and an import keep only its text, and one saved before they
-   * did lands here. */
+  /* Accepts plain words, "whole words" or /regex/flags. A pattern that
+   * could freeze the tab (STORE.slowPattern) is a plain word, as one that
+   * isn't valid is: the popup and an import keep only its text, and one
+   * saved before they did lands here. */
   function compileKeywords(terms) {
     return (terms || []).map(function (raw) {
       var t = String(raw).trim();
@@ -743,7 +743,7 @@
           return { re: new RegExp(m[1], m[2].replace(/[gy]/g, '')), source: t };
         } catch (e) { /* not a valid regex: treat it as a plain word */ }
       }
-      return { text: t.toLowerCase(), source: t };
+      return STORE.word(t);
     }).filter(Boolean);
   }
 

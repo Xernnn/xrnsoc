@@ -351,6 +351,39 @@
     return m && slowPattern(m[1]) ? m[1] : t;
   }
 
+  /* A plain word as the engine looks for it. In "quotes" it is a whole word
+   * (or phrase): "ai" leaves "said" and "maid" alone. Without them it is
+   * found inside other words, as it always was. Curly quotes count, since
+   * phone keyboards type them. */
+  var QUOTED = /^["“„](.*\S.*)["”“]$/;
+
+  function word(term) {
+    var t = String(term).trim();
+    var q = QUOTED.exec(t);
+    return { text: (q ? q[1].trim() : t).toLowerCase(), whole: !!q, source: t };
+  }
+
+  /* A letter, digit or mark: what a whole word may not touch. */
+  var WORDISH = /[\p{L}\p{N}\p{M}_]/u;
+
+  /* Whether `w` (from word()) is in `text`, which is already lower case. A
+   * whole word needs a break before and after it, at each end that is a
+   * letter itself: "c++" in quotes still matches "c++," and "c++ dev". */
+  function wordIn(w, text) {
+    if (!w.text) return false;
+    var at = text.indexOf(w.text);
+    if (!w.whole) return at !== -1;
+    var openStart = !WORDISH.test(w.text.charAt(0));
+    var openEnd = !WORDISH.test(w.text.charAt(w.text.length - 1));
+    while (at !== -1) {
+      var end = at + w.text.length;
+      if ((openStart || at === 0 || !WORDISH.test(text.charAt(at - 1))) &&
+          (openEnd || end >= text.length || !WORDISH.test(text.charAt(end)))) return true;
+      at = text.indexOf(w.text, at + 1);
+    }
+    return false;
+  }
+
   function toBackup(state) {
     return {
       app: APP,
@@ -446,6 +479,8 @@
     validSelector: validSelector,
     slowPattern: slowPattern,
     cleanTerm: cleanTerm,
+    word: word,
+    wordIn: wordIn,
     toBackup: toBackup,
     fromBackup: fromBackup
   };
