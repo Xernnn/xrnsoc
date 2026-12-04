@@ -303,6 +303,15 @@ async function until(fn, timeout = 3000) {
     ok('clicking the bar shows the post', await until(() => page.evaluate(() =>
       getComputedStyle(document.querySelector('#u-kw h4')).display !== 'none')));
 
+    /* --------------------------------------------------------------- words -- */
+    console.log('\nwords in real Chrome');
+    await setState('s => { s.keywords = { enabled: true, terms: ["\\"crypt\\""] }; s.placeholders = false; }');
+    await load();
+    await sleep(400);
+    ok('"crypt" in quotes leaves a post about CRYPTO alone', !(await isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["\\"crypto\\""]; }');
+    ok('…and "crypto" in quotes hides it', await until(() => isHidden('u-kw')));
+
     /* ---------------------------------------------------------- reel pages -- */
     console.log('\nreel pages');
     await resetState();

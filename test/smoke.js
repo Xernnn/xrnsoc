@@ -580,6 +580,40 @@ console.log('\na /regex/ word that could freeze the tab');
     fresh.document.getElementById(id).getAttribute('data-bfx-hidden-by') === 'keyword'));
 }
 
+/* A word matched anywhere inside another word: blocking "ai" hid every post
+ * that said "said". In "quotes" a word (or phrase) must stand on its own. */
+console.log('\nwhole words');
+const WORDS_PAGE = posts => `<!doctype html><html><body><div role="main"><div role="feed">${
+  Object.entries(posts).map(([id, text], i) => `<div data-pagelet="FeedUnit_${i}" role="article" id="${id}">${text}</div>`).join('')
+}</div></div></body></html>`;
+const wordsOff = () => Object.fromEntries(BFX_PRESETS.map(r => [r.id, false]));
+const hiddenFor = async (posts, terms) => {
+  const w = boot(WORDS_PAGE(posts));
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ presets: wordsOff(), keywords: { enabled: true, terms } }));
+  await frame();
+  return Object.keys(posts).filter(id => w.document.getElementById(id).getAttribute('data-bfx-hidden-by') === 'keyword');
+};
+{
+  const S = BFX_STORE;
+  const has = (term, text) => S.wordIn(S.word(term), text.toLowerCase());
+  ok('in quotes, a word is found on its own, at either end, and beside punctuation',
+    has('"ai"', 'AI tools') && has('"ai"', 'new ai') && has('"ai"', 'an ai-made picture') && has('"ai"', '(ai), again') && has('"ai"', 'ai'));
+  ok('…but not inside another word', !has('"ai"', 'she said so') && !has('"ai"', 'maid') && !has('"ai"', 'aim') && !has('"ai"', 'ai2') && !has('"ai"', 'ai_bot'));
+  ok('…nor beside a letter of another alphabet, or before an accent written apart', !has('"ai"', 'đai') && !has('"ma"', 'ma\u0303 số'));
+  ok('…and a later copy that stands alone still counts', has('"ai"', 'said it: AI'));
+  ok('a phrase in quotes is matched whole, too', has('"hot take"', 'my hot take.') && !has('"hot take"', 'a hot takeaway'));
+  ok('an end that is not a letter needs no break: "c++" is found before a comma or a word', has('"c++"', 'c++, again') && has('"c++"', 'c++dev'));
+  ok('curly quotes from a phone keyboard work the same', has('“ai”', 'AI tools') && !has('“ai”', 'said'));
+  ok('without quotes, a word is still found inside others, as before', has('ai', 'she said so') && has('crypto', 'cryptocurrency'));
+  ok('empty quotes are a word of their own, not a match for everything', !S.word('""').whole && !has('""', 'anything at all'));
+
+  const posts = { said: 'Then she said hello', ai: 'New AI tools out today', made: 'An AI-made picture', maid: 'Maid service' };
+  const quoted = await hiddenFor(posts, ['"ai"']);
+  ok('on a page, "ai" in quotes hides the posts about AI and leaves "said" and "maid"', quoted.join() === 'ai,made', quoted.join());
+  const bare = await hiddenFor(posts, ['ai']);
+  ok('…while ai without them hides all four, as it did', bare.join() === 'said,ai,made,maid', bare.join());
+}
+
 /* Every change of settings, and every new address, showed everything hidden
  * and judged every post again, in every open tab of every site: a switch
  * flipped for Reddit did that on Facebook, and so did opening and closing a
