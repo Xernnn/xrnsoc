@@ -750,6 +750,7 @@ console.log('\nthe background page');
     storage: { local: { get: (k, cb) => cb({}), set: (o, cb) => { writes++; if (cb) cb(); } }, onChanged: none },
     commands: { onCommand: none },
     action: { setBadgeText: () => {}, setBadgeBackgroundColor: () => {} },
+    alarms: { create: () => {}, clear: () => {}, onAlarm: none },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
     scripting: {
       insertCSS: d => { calls.push(['insert', d]); return Promise.resolve(); },
@@ -789,11 +790,12 @@ console.log('\nthe background page');
   const fromPopup = await ask(Object.assign({ type: 'bfx:css' }, css), { id: 'xrnsoc', url: 'chrome-extension://x/src/popup/popup.html' });
   ok('a message from anywhere but a tab injects nothing', fromPopup === null && calls.length === 0, JSON.stringify(calls));
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  ok('the manifest asks for the scripting permission it needs', manifest.permissions.includes('scripting'));
+  ok('the manifest asks for the scripting permission it needs, and alarms for the end of a timed pause',
+    manifest.permissions.includes('scripting') && manifest.permissions.includes('alarms'));
   /* Every tab the extension reads or acts on is a supported site, which the
    * host permissions cover; activeTab only widened what a click on the icon
    * granted on any other site. */
-  ok('…and for nothing it does not use', JSON.stringify(manifest.permissions.slice().sort()) === '["scripting","storage"]',
+  ok('…and for nothing it does not use', JSON.stringify(manifest.permissions.slice().sort()) === '["alarms","scripting","storage"]',
     JSON.stringify(manifest.permissions));
   /* package.json stayed at 2.0.3 while the manifest went on to 2.0.6: the
    * version lives in three files, and a bump has to reach them all. */
@@ -871,6 +873,93 @@ console.log('\nsettings writes');
     stored.bfx.keywords.enabled === true && stored.bfx.placeholders === false, unread);
 }
 
+/* Pause all stayed on until someone remembered to resume. A timed pause
+ * ends by itself: the settings read as running once its time is up, the
+ * page takes them, and the background page writes them back. */
+console.log('\ntimed pause');
+{
+  const S = BFX_STORE;
+  const soon = ms => Date.now() + ms;
+  const during = S.merge({ enabled: false, pausedUntil: soon(60000) });
+  ok('during a timed pause the settings read as paused, until then', during.enabled === false && during.pausedUntil > Date.now() &&
+    S.view(during, 'facebook').enabled === false);
+  const over = S.merge({ enabled: false, pausedUntil: soon(-1) });
+  ok('…and once it is over, as running, with nothing written', over.enabled === true && over.pausedUntil === 0 && S.view(over, 'reddit').enabled === true);
+  ok('a pause with no end stays', S.merge({ enabled: false }).enabled === false && S.merge({ enabled: false, pausedUntil: 0 }).enabled === false);
+  ok('an end left behind by a resume means nothing', S.merge({ enabled: true, pausedUntil: soon(60000) }).pausedUntil === 0);
+  ok('settings from before timed pauses read as they did', S.merge({ enabled: true }).enabled === true && S.merge({ enabled: false }).pausedUntil === 0);
+  const fifteen = S.pause(S.merge(null), 15);
+  ok('pausing for 15 minutes ends 15 minutes from now', !fifteen.enabled && Math.abs(fifteen.pausedUntil - soon(15 * 60000)) < 1000);
+  const forever = S.pause(S.merge({ enabled: false, pausedUntil: soon(60000) }), 0);
+  ok('…pausing with no end clears an end', !forever.enabled && forever.pausedUntil === 0);
+  const resumed = S.pause(S.merge({ enabled: false, pausedUntil: soon(60000) }), null);
+  ok('…and resuming clears both', resumed.enabled && resumed.pausedUntil === 0);
+  const backup = S.toBackup(S.merge({ enabled: false, pausedUntil: soon(60000) }));
+  ok('a backup taken during a timed pause restores to running, here and in a version that does not know it',
+    backup.settings.enabled === true && !('pausedUntil' in backup.settings) && S.fromBackup(backup).enabled === true);
+  ok('…while one taken during a pause with no end keeps it', S.fromBackup(S.toBackup(S.merge({ enabled: false }))).enabled === false);
+
+  /* A tab, with the bootstrap, paused for a moment. */
+  const p = boot(PAGE);
+  p.chrome.storage.local.set({ bfx: { enabled: false, pausedUntil: p.Date.now() + 300 } });
+  p.eval(fs.readFileSync(path.join(root, 'src/content/main.js'), 'utf8'));
+  await frame();
+  const adHidden = () => p.document.getElementById('u-ad').getAttribute('data-bfx-hidden-by') === 'sponsored';
+  ok('a tab opened during a timed pause hides nothing', !adHidden() && !p.document.querySelector('[data-bfx-hidden-by]'));
+  await new Promise(r => setTimeout(r, 450));
+  await frame();
+  ok('…and when the time is up it hides again by itself, with nothing written', adHidden());
+
+  /* The background page: the badge, the alarm, and the shortcut. */
+  let stored = { bfx: { enabled: false, pausedUntil: Date.now() + 60000 } };
+  const alarms = {};
+  const badge = [];
+  let onAlarm = null;
+  let onChanged = null;
+  let onCommand = null;
+  const none = { addListener: () => {} };
+  const chrome = {
+    runtime: { id: 'xrnsoc', onMessage: none, onInstalled: none, onStartup: none },
+    storage: { local: {
+      get: (k, cb) => setTimeout(() => cb(JSON.parse(JSON.stringify(stored))), 1),
+      set: (o, cb) => setTimeout(() => {
+        const old = stored.bfx;
+        stored = JSON.parse(JSON.stringify(o));
+        cb();
+        if (onChanged) onChanged({ bfx: { oldValue: old, newValue: stored.bfx } }, 'local');
+      }, 1)
+    }, onChanged: { addListener: fn => { onChanged = fn; } } },
+    commands: { onCommand: { addListener: fn => { onCommand = fn; } } },
+    action: { setBadgeText: d => badge.push(d.text), setBadgeBackgroundColor: () => {} },
+    alarms: { create: (name, info) => { alarms[name] = info.when; }, clear: name => { delete alarms[name]; },
+      onAlarm: { addListener: fn => { onAlarm = fn; } } },
+    tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
+    scripting: { insertCSS: () => Promise.resolve(), removeCSS: () => Promise.resolve() }
+  };
+  const worker = vm.createContext({ chrome, console, navigator: {} });
+  worker.self = worker;
+  for (const file of ['src/common/sites.js', 'src/common/storage.js', 'src/background/service-worker.js']) {
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), worker);
+  }
+  onChanged({ bfx: { newValue: stored.bfx } }, 'local');
+  ok('the background page sets an alarm for the end of a timed pause, and the badge says off',
+    alarms.resume === stored.bfx.pausedUntil && badge[badge.length - 1] === 'off', JSON.stringify(alarms));
+  stored.bfx.pausedUntil = Date.now() - 1;
+  onAlarm({ name: 'resume' });
+  await frame();
+  ok('…which, when it goes off, writes the settings as running: the badge clears and every tab hears it',
+    stored.bfx.enabled === true && stored.bfx.pausedUntil === 0 && badge[badge.length - 1] === '' && !('resume' in alarms),
+    JSON.stringify(stored.bfx) + ' / ' + badge.join(','));
+  stored = { bfx: { enabled: false, pausedUntil: Date.now() + 60000 } };
+  onCommand('toggle-master');
+  await frame();
+  ok('the pause shortcut during a timed pause resumes', stored.bfx.enabled === true, JSON.stringify(stored.bfx));
+  onCommand('toggle-master');
+  await frame();
+  ok('…and pressed again pauses with no end', stored.bfx.enabled === false && stored.bfx.pausedUntil === 0 && !('resume' in alarms),
+    JSON.stringify(stored.bfx));
+}
+
 /* The popup, run as the browser runs it, over storage that can refuse and a
  * tab that may not answer. */
 console.log('\nthe popup');
@@ -940,6 +1029,37 @@ const bootPopup = async ({ tabAnswers = true, stored = {}, tabs = null, own = un
   $p('pick').click();
   await frame();
   ok('Hide something starts the picker in the tab and closes the popup', io.sent.includes('bfx:pick') && io.closed && !io.reloaded.length);
+}
+/* A timed pause, started from the popup's Sites screen: home counts it
+ * down, Resume ends it early, and it ends by itself. */
+{
+  const { p, io, $: $p } = await bootPopup();
+  const tally = () => $p('tallyWord').textContent;
+  const home = () => p.document.querySelector('[data-view="home"]').classList.contains('is-on');
+  $p('siteButton').click();
+  p.document.querySelector('.for[data-minutes="15"]').click();
+  await frame();
+  const b = io.stored.bfx || {};
+  ok('Pause for 15 min pauses every site for 15 minutes', b.enabled === false && Math.abs(b.pausedUntil - (Date.now() + 15 * 60000)) < 2000,
+    JSON.stringify({ enabled: b.enabled, pausedUntil: b.pausedUntil }));
+  ok('…and goes home, which counts it down beside Resume', home() && /^Paused · 1[45]:\d\d$/.test(tally()) && !$p('resume').hidden && $p('paused').checked, tally());
+  $p('resume').click();
+  await frame();
+  ok('Resume ends it early', io.stored.bfx.enabled === true && io.stored.bfx.pausedUntil === 0 && !/Paused/.test(tally()) && $p('resume').hidden, tally());
+  p.document.querySelector('.for[data-minutes="60"]').click();
+  await frame();
+  ok('Pause for 1 h counts down from the hour', /^Paused · (1:00:00|59:59)$/.test(tally()) && io.stored.bfx.pausedUntil > Date.now() + 59 * 60000, tally());
+  $p('paused').checked = true;
+  $p('paused').dispatchEvent(new p.Event('change'));
+  await frame();
+  ok('Pause all sites turns it into a pause with no end', io.stored.bfx.enabled === false && io.stored.bfx.pausedUntil === 0 && tally() === 'Paused', tally());
+}
+{
+  const { $: $p } = await bootPopup({ stored: { bfx: { enabled: false, pausedUntil: Date.now() + 1500 } } });
+  const tally = () => $p('tallyWord').textContent;
+  ok('opened during a timed pause, the popup shows what is left of it', /^Paused · 0:0[12]$/.test(tally()), tally());
+  await new Promise(r => setTimeout(r, 1800));
+  ok('…and when it ends, shows the site running again, with nothing written', !/Paused/.test(tally()) && $p('resume').hidden && !$p('siteSwitch').hidden, tally());
 }
 /* A tab opened before the install or an update has no content script, so
  * nothing answered and Hide something did nothing at all. */
