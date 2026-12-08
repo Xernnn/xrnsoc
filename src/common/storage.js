@@ -3,7 +3,7 @@
  * notifications cheap and makes read-modify-write races obvious instead of
  * subtle.
  *
- *   { enabled, placeholders, keywords: { enabled, terms },
+ *   { enabled, pausedUntil, placeholders, keywords: { enabled, terms },
  *     sites: { <site id>: { enabled, presets: { <preset id>: bool },
  *                           amounts: { <preset id>: number }, custom: [rule],
  *                           remembered: { <group>: [preset id] } } } }
@@ -13,6 +13,11 @@
  * number of each switch that takes one (Pause feed's posts at a time; see
  * amountOf in sites.js). `remembered` holds what was on in a group when the
  * popup's group switch turned it off, so turning it back on restores that.
+ * `pausedUntil` is when a timed pause ends (ms since 1970; 0 for none). It
+ * comes with enabled: false, and once that time has passed the settings
+ * read as enabled again, wherever they are read, whether or not anything
+ * wrote them since. A version that does not know it sees a pause that
+ * does not end, which the person ends as before.
  * Settings saved before there was more than one site were Facebook's and
  * are moved there.
  */
@@ -24,6 +29,7 @@
 
   var DEFAULTS = {
     enabled: true,
+    pausedUntil: 0,
     placeholders: false,
     keywords: { enabled: false, terms: [] },
     sites: {}
@@ -69,6 +75,11 @@
     stored = stored || {};
     var s = clone(DEFAULTS);
     if (typeof stored.enabled === 'boolean') s.enabled = stored.enabled;
+    var until = typeof stored.pausedUntil === 'number' ? stored.pausedUntil : 0;
+    if (!s.enabled && until > 0) {
+      if (until > Date.now()) s.pausedUntil = until;
+      else s.enabled = true;   // the pause is over
+    }
     if (typeof stored.placeholders === 'boolean') s.placeholders = stored.placeholders;
     s.keywords = Object.assign(clone(DEFAULTS.keywords), stored.keywords || {});
 
@@ -402,12 +413,25 @@
     return false;
   }
 
+  /* Paused for a while (minutes > 0), until resumed (0), or not at all
+   * (null): the state to write. */
+  function pause(state, minutes) {
+    state.enabled = minutes === null;
+    state.pausedUntil = minutes ? Date.now() + minutes * 60000 : 0;
+    return state;
+  }
+
+  /* A timed pause is a moment, not a setting: a backup taken during one
+   * restores to running, here and in a version that does not know it. */
   function toBackup(state) {
+    var settings = clone(state);
+    if (settings.pausedUntil) settings.enabled = true;
+    delete settings.pausedUntil;
     return {
       app: APP,
       version: 2,
       exportedAt: new Date().toISOString(),
-      settings: state
+      settings: settings
     };
   }
 
@@ -493,6 +517,7 @@
     merge: merge,
     site: site,
     view: view,
+    pause: pause,
     newId: newId,
     validSelector: validSelector,
     slowPattern: slowPattern,
