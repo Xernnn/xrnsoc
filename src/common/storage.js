@@ -363,10 +363,13 @@
   }
 
   /* Text with its accents taken off, for words typed without them: "bóng
-   * đá" reads as "bong da". Đ is a letter of its own, not a d with a mark,
-   * so it is changed by hand. */
+   * đá" reads as "bong da". Only the Latin accents (U+0300–U+036F) come
+   * off, as in xrnmark: the marks of other scripts are part of the letter,
+   * so ば stays ば rather than becoming は. Đ is a letter of its own, not a
+   * d with a mark, so it is changed by hand. */
   function fold(text) {
-    return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+      .replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
   }
 
   /* Lower case, and in one Unicode form: a keyboard writes "á" as one
