@@ -638,6 +638,10 @@ console.log('\naccents');
   ok('quotes and no accents together: "da" is the word đá, not the start of đang',
     has('"da"', 'bóng đá') && !has('"da"', 'đang đi') && has('"đang"', 'Đang đi') && !has('"đang"', 'dang dở'));
   ok('a word in another alphabet is left as it is', has('ДОМ', 'мой дом') && has('東京', '東京タワー'));
+  /* Taking every mark off made は, which has none, blind, and turned ば and
+   * ぱ in the text into は: blocking one word hid two others. */
+  ok('kana keep their voicing marks: "は" leaves "ばか" and "ぱん" alone', has('は', 'はな') && !has('は', 'ばか') && !has('は', NFD('ぱん')));
+  ok('…and "ば" finds ば however it is written', has('ば', 'ばか') && has('ば', NFD('ばか')) && has(NFD('ば'), 'ばか'));
 
   const posts = { nfc: 'Kết quả bóng đá tối nay', nfd: NFD('Lịch bóng đá cuối tuần'), other: 'Hoa đẹp quá', bare: 'bong da 24h' };
   const blind = await hiddenFor(posts, ['bong da']);
