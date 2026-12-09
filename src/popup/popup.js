@@ -226,6 +226,32 @@ function showIcon(img, id) {
 
 /* ----------------------------------------------------------------- hero -- */
 
+/* What is left of a timed pause: 14:32, or 1:00:00 past the hour. */
+function timeLeft(until) {
+  var secs = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  var h = Math.floor(secs / 3600);
+  var m = Math.floor(secs / 60) % 60;
+  var two = function (n) { return (n < 10 ? '0' : '') + n; };
+  return (h ? h + ':' + two(m) : String(m)) + ':' + two(secs % 60);
+}
+
+/* While a timed pause runs, the hero counts it down, and when it ends the
+ * popup shows the settings running again. */
+var ticking = null;
+var ending = null;
+
+function watchPause() {
+  clearInterval(ticking);
+  clearTimeout(ending);
+  if (!state.pausedUntil) return;
+  ticking = setInterval(renderHero, 1000);
+  ending = setTimeout(function () {
+    state = store.merge(state);
+    render();
+    refreshStats();
+  }, Math.max(0, state.pausedUntil - Date.now()) + 20);
+}
+
 function renderHero() {
   var mine = own();
   var on = countOn();
@@ -234,7 +260,7 @@ function renderHero() {
   if (notSaved) {
     word = 'Not saved';
   } else if (!state.enabled) {
-    word = 'Paused';
+    word = state.pausedUntil ? 'Paused · ' + timeLeft(state.pausedUntil) : 'Paused';
   } else if (!mine.enabled) {
     word = siteId === tabSite ? 'Off here' : 'Off';
   } else if (!on) {
@@ -651,6 +677,7 @@ el.undo.addEventListener('click', function () {
 /* --------------------------------------------------------------- shell -- */
 
 function render() {
+  watchPause();
   renderHero();
   renderGroups();
   renderSites();
@@ -709,11 +736,21 @@ el.siteEnabled.addEventListener('change', function () {
 
 el.paused.addEventListener('change', function () {
   var paused = el.paused.checked;
-  mutate(function (s) { s.enabled = !paused; });
+  mutate(function (s) { store.pause(s, paused ? 0 : null); });
+});
+
+/* A timed pause, from the start again if one is running; home shows it
+ * counting down, with Resume beside it. */
+document.querySelectorAll('.for').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var minutes = Number(b.dataset.minutes);
+    mutate(function (s) { store.pause(s, minutes); });
+    setView('home');
+  });
 });
 
 el.resume.addEventListener('click', function () {
-  mutate(function (s) { s.enabled = true; });
+  mutate(function (s) { store.pause(s, null); });
 });
 
 el.kwEnabled.addEventListener('change', function () {

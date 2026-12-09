@@ -319,6 +319,21 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .line-top { border-top: 1px solid var(--line); border-bottom: 0; }
 button.line:hover { background: var(--surface); }
 .line-text { flex: 1; min-width: 0; }
+/* A timed pause's lengths, beside "Pause for". */
+.for {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.for:hover { color: var(--accent-text); }
+@media (pointer: coarse) {
+  .for { height: 44px; padding: 0 16px; }
+}
 .danger { color: var(--accent-text); }
 
 /* ---------------------------------------------------------------- words -- */

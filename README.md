@@ -43,7 +43,10 @@ Nothing leaves your browser: no network requests, no analytics, no accounts.
 - **Picked rules.** The Picked screen lists what you picked on this site,
   each with a switch, *All pages* or *Only* the page you picked it on, and a
   delete that **Undo** brings back for five seconds.
-- **Word blocks.** Hide posts containing a word, or a `/regex/i`. A pattern
+- **Word blocks.** Hide posts containing a word, or a `/regex/i`. A word in
+  quotes (`"ai"`) matches only the whole word, so it leaves "said" alone. A
+  word typed without accents also finds them: `bong da` hides "bóng đá",
+  while `bóng` still needs the accent. A pattern
   reads the first 1,000 characters of a post, and one that could freeze the
   page (a repeat inside a repeat, such as `(a+)+`) is kept as a plain word.
   Words apply on every site, and have their own on/off switch.
@@ -51,8 +54,9 @@ Nothing leaves your browser: no network requests, no analytics, no accounts.
   leaves a one-line bar that you click to bring the post back. A bar says
   why a post went, but never which blocked word: the site can read it.
 - **Pause.** `Alt+Shift+B`, or *Pause all sites* on the Sites screen,
-  pauses and resumes every rule. While paused, the toolbar icon says `off`
-  and the popup offers **Resume**.
+  pauses and resumes every rule. *Pause for* **15 min** or **1 h** pauses
+  them for that long and switches back by itself; the popup counts it down.
+  While paused, the toolbar icon says `off` and the popup offers **Resume**.
 - **Match counts.** The popup shows how many things each switch is hiding
   on the current page, and flags picked rules that match nothing here, are
   for another page, or that the browser can't read any more.
@@ -196,6 +200,7 @@ two don't both act on the same pages.
 | --- | --- |
 | `storage` | your switches, words and picked rules, in the browser's local extension storage (not synced through a browser account) |
 | `scripting` | putting each picked rule into its page as a stylesheet the site's own scripts can't read |
+| `alarms` | ending a timed pause on time, even when no popup or tab is open |
 | `facebook.com`, `messenger.com`, `reddit.com`, `x.com`, `twitter.com`, `linkedin.com`, `instagram.com`, `tiktok.com`, `twitch.tv`, `pixiv.net`, `mangadex.org` | the content script that hides things on those sites; xrnsoc runs nowhere else |
 
 xrnsoc makes no network requests of its own: no analytics, no remote

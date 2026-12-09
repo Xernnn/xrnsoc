@@ -10,12 +10,29 @@
   if (!engine.site) return;
 
   var current = null;
+  var resumeTimer = null;
 
+  /* A timed pause ends by itself: the settings read as running once its
+   * time is up, and the page takes them then. A tab in the background may
+   * have its timer held back by the browser, so coming to the front checks
+   * too (the background page also writes the end of the pause, which every
+   * tab hears). */
   function applyState(state) {
     current = state;
     engine.apply(state);
     guardRoute();
+    clearTimeout(resumeTimer);
+    if (state.pausedUntil) {
+      resumeTimer = setTimeout(pauseOver, Math.max(0, state.pausedUntil - Date.now()) + 50);
+    }
   }
+
+  function pauseOver() {
+    if (current && current.pausedUntil && current.pausedUntil <= Date.now()) applyState(store.merge(current));
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') pauseOver();
+  });
 
   /* Pages that are blocked outright rather than trimmed. On a page load this
    * runs as soon as settings are read, early in parsing; on in-app navigation,

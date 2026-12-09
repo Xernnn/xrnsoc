@@ -13,10 +13,26 @@ if (typeof importScripts === 'function' && !self.BFX_STORE) {
 var ext = (typeof browser !== 'undefined' && browser.tabs) ? browser : chrome;
 var store = self.BFX_STORE;
 
+/* A timed pause's end, as an alarm: the worker sleeps through the pause,
+ * and the alarm wakes it to write the settings back as running, which the
+ * badge and every open tab then hear. */
+var RESUME = 'resume';
+
 function paintBadge(state) {
   chrome.action.setBadgeText({ text: state.enabled ? '' : 'off' });
   chrome.action.setBadgeBackgroundColor({ color: '#8a8d91' });
+  if (state.pausedUntil) chrome.alarms.create(RESUME, { when: state.pausedUntil });
+  else chrome.alarms.clear(RESUME);
 }
+
+/* Settings read once the pause is over already say running (merge());
+ * writing them back is what tells everyone. */
+chrome.alarms.onAlarm.addListener(function (alarm) {
+  if (alarm.name !== RESUME) return;
+  store.update(function () {}).then(paintBadge, function () {
+    store.get().then(paintBadge);
+  });
+});
 
 /* The active tab, when it is on one of the supported sites. */
 function activeSiteTab() {
@@ -38,8 +54,7 @@ chrome.commands.onCommand.addListener(function (command) {
   }
   if (command === 'toggle-master') {
     store.update(function (s) {
-      s.enabled = !s.enabled;
-      return s;
+      return store.pause(s, s.enabled ? 0 : null);
     }).then(paintBadge, function () {
       store.get().then(paintBadge);   // not saved: the badge keeps showing what is
     });

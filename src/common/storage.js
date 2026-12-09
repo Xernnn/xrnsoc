@@ -3,7 +3,7 @@
  * notifications cheap and makes read-modify-write races obvious instead of
  * subtle.
  *
- *   { enabled, placeholders, keywords: { enabled, terms },
+ *   { enabled, pausedUntil, placeholders, keywords: { enabled, terms },
  *     sites: { <site id>: { enabled, presets: { <preset id>: bool },
  *                           amounts: { <preset id>: number }, custom: [rule],
  *                           remembered: { <group>: [preset id] } } } }
@@ -13,6 +13,11 @@
  * number of each switch that takes one (Pause feed's posts at a time; see
  * amountOf in sites.js). `remembered` holds what was on in a group when the
  * popup's group switch turned it off, so turning it back on restores that.
+ * `pausedUntil` is when a timed pause ends (ms since 1970; 0 for none). It
+ * comes with enabled: false, and once that time has passed the settings
+ * read as enabled again, wherever they are read, whether or not anything
+ * wrote them since. A version that does not know it sees a pause that
+ * does not end, which the person ends as before.
  * Settings saved before there was more than one site were Facebook's and
  * are moved there.
  */
@@ -24,6 +29,7 @@
 
   var DEFAULTS = {
     enabled: true,
+    pausedUntil: 0,
     placeholders: false,
     keywords: { enabled: false, terms: [] },
     sites: {}
@@ -69,6 +75,11 @@
     stored = stored || {};
     var s = clone(DEFAULTS);
     if (typeof stored.enabled === 'boolean') s.enabled = stored.enabled;
+    var until = typeof stored.pausedUntil === 'number' ? stored.pausedUntil : 0;
+    if (!s.enabled && until > 0) {
+      if (until > Date.now()) s.pausedUntil = until;
+      else s.enabled = true;   // the pause is over
+    }
     if (typeof stored.placeholders === 'boolean') s.placeholders = stored.placeholders;
     s.keywords = Object.assign(clone(DEFAULTS.keywords), stored.keywords || {});
 
@@ -351,12 +362,76 @@
     return m && slowPattern(m[1]) ? m[1] : t;
   }
 
+  /* Text with its accents taken off, for words typed without them: "bóng
+   * đá" reads as "bong da". Đ is a letter of its own, not a d with a mark,
+   * so it is changed by hand. */
+  function fold(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
+  }
+
+  /* Lower case, and in one Unicode form: a keyboard writes "á" as one
+   * character, a site may write it as "a" and the accent after it. */
+  function plainForm(text) {
+    return text.normalize('NFC').toLowerCase();
+  }
+
+  /* A plain word as the engine looks for it. In "quotes" it is a whole word
+   * (or phrase): "ai" leaves "said" and "maid" alone. Without them it is
+   * found inside other words, as it always was. Curly quotes count, since
+   * phone keyboards type them.
+   * A word typed without accents (`blind`) is looked for in the text with
+   * its accents taken off, so "bong da" finds "bóng đá"; one typed with
+   * them must match them, so "má" leaves "ma" and "mà" alone. */
+  var QUOTED = /^["\u201c\u201e](.*\S.*)["\u201d\u201c]$/;
+
+  function word(term) {
+    var t = String(term).trim();
+    var q = QUOTED.exec(t);
+    var text = plainForm(q ? q[1].trim() : t);
+    return { text: text, whole: !!q, blind: fold(text) === text, source: t };
+  }
+
+  /* A letter, digit or mark: what a whole word may not touch. */
+  var WORDISH = /[\p{L}\p{N}\p{M}_]/u;
+
+  /* Whether `w` (from word()) is in `text`, which is in plainForm(), and
+   * folded too for a word that is `blind`. A
+   * whole word needs a break before and after it, at each end that is a
+   * letter itself: "c++" in quotes still matches "c++," and "c++ dev". */
+  function wordIn(w, text) {
+    if (!w.text) return false;
+    var at = text.indexOf(w.text);
+    if (!w.whole) return at !== -1;
+    var openStart = !WORDISH.test(w.text.charAt(0));
+    var openEnd = !WORDISH.test(w.text.charAt(w.text.length - 1));
+    while (at !== -1) {
+      var end = at + w.text.length;
+      if ((openStart || at === 0 || !WORDISH.test(text.charAt(at - 1))) &&
+          (openEnd || end >= text.length || !WORDISH.test(text.charAt(end)))) return true;
+      at = text.indexOf(w.text, at + 1);
+    }
+    return false;
+  }
+
+  /* Paused for a while (minutes > 0), until resumed (0), or not at all
+   * (null): the state to write. */
+  function pause(state, minutes) {
+    state.enabled = minutes === null;
+    state.pausedUntil = minutes ? Date.now() + minutes * 60000 : 0;
+    return state;
+  }
+
+  /* A timed pause is a moment, not a setting: a backup taken during one
+   * restores to running, here and in a version that does not know it. */
   function toBackup(state) {
+    var settings = clone(state);
+    if (settings.pausedUntil) settings.enabled = true;
+    delete settings.pausedUntil;
     return {
       app: APP,
       version: 2,
       exportedAt: new Date().toISOString(),
-      settings: state
+      settings: settings
     };
   }
 
@@ -442,10 +517,15 @@
     merge: merge,
     site: site,
     view: view,
+    pause: pause,
     newId: newId,
     validSelector: validSelector,
     slowPattern: slowPattern,
     cleanTerm: cleanTerm,
+    word: word,
+    wordIn: wordIn,
+    fold: fold,
+    plainForm: plainForm,
     toBackup: toBackup,
     fromBackup: fromBackup
   };

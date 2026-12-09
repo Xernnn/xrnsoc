@@ -303,6 +303,28 @@ async function until(fn, timeout = 3000) {
     ok('clicking the bar shows the post', await until(() => page.evaluate(() =>
       getComputedStyle(document.querySelector('#u-kw h4')).display !== 'none')));
 
+    /* --------------------------------------------------------------- words -- */
+    console.log('\nwords in real Chrome');
+    await setState('s => { s.keywords = { enabled: true, terms: ["\\"crypt\\""] }; s.placeholders = false; }');
+    await load();
+    await sleep(400);
+    ok('"crypt" in quotes leaves a post about CRYPTO alone', !(await isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["\\"crypto\\""]; }');
+    ok('…and "crypto" in quotes hides it', await until(() => isHidden('u-kw')));
+    /* The site writes the accents apart from their letters. */
+    await page.evaluate(() => {
+      document.querySelector('#u-kw [data-ad-preview="message"]').textContent = 'Lịch bóng đá cuối tuần'.normalize('NFD');
+    });
+    const shown = () => until(async () => !(await isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["bõng"]; }');
+    ok('a word with other accents leaves a post with bóng đá alone', await shown());
+    await setState('s => { s.keywords.terms = ["bong da"]; }');
+    ok('…while "bong da" hides it, written with the accents apart', await until(() => isHidden('u-kw')));
+    await setState('s => { s.keywords.terms = ["bõng"]; }');
+    await shown();
+    await setState('s => { s.keywords.terms = ["\\"bóng\\""]; }');
+    ok('…and so does "bóng" in quotes, typed as one character each', await until(() => isHidden('u-kw')));
+
     /* ---------------------------------------------------------- reel pages -- */
     console.log('\nreel pages');
     await resetState();
@@ -415,6 +437,29 @@ async function until(fn, timeout = 3000) {
     ok('and every logo goes back to normal', await popup.$$eval('#sites img', list => list.every(i => /-off\.svg$/.test(i.getAttribute('src')))));
     await popup.click('#paused');
     await until(() => sw.evaluate('self.BFX_STORE.get().then(s => s.enabled)'));
+
+    /* A timed pause: the popup counts it down, the worker sets an alarm for
+     * its end, the tab shows everything, and hides again when it is over. */
+    ok('the tab hides an ad before the timed pause', await until(() => isHidden('u-ad')));
+    await popup.click('.for[data-minutes="15"]');
+    ok('Pause for 15 min pauses everything for 15 minutes', await until(() =>
+      sw.evaluate('self.BFX_STORE.get().then(s => !s.enabled && Math.abs(s.pausedUntil - Date.now() - 15 * 60000) < 5000)')));
+    ok('…goes home and counts it down', await until(async () =>
+      /^Paused · 1[45]:\d\d$/.test(await popup.$eval('#tallyWord', n => n.textContent)) &&
+      await popup.$eval('[data-view="home"]', v => v.classList.contains('is-on'))),
+    await popup.$eval('#tallyWord', n => n.textContent));
+    ok('…the worker sets an alarm for its end', await until(() => sw.evaluate(
+      'Promise.all([chrome.alarms.get("resume"), self.BFX_STORE.get()]).then(([a, s]) => !!a && a.scheduledTime === s.pausedUntil)')));
+    ok('…and the tab shows what it hid', await until(async () => !(await isHidden('u-ad'))));
+    await setState('s => { s.enabled = false; s.pausedUntil = Date.now() + 1500; }');
+    ok('when the time is up, the tab hides it again by itself', await until(() => isHidden('u-ad'), 5000));
+    ok('…and the popup shows the site running', await until(async () =>
+      !/Paused/.test(await popup.$eval('#tallyWord', n => n.textContent)) && await popup.$eval('#resume', b => b.hidden)),
+    await popup.$eval('#tallyWord', n => n.textContent));
+    await setState('s => { s.enabled = true; s.pausedUntil = 0; }');
+    ok('a resume clears the alarm', await until(() => sw.evaluate('chrome.alarms.get("resume").then(a => !a)')));
+    await popup.click('#siteButton');
+
     await popup.click('#sites .cell[data-site="reddit"]');
     ok('choosing a site goes home and shows it', await popup.$eval('#siteName', n => n.textContent) === 'Reddit' &&
       await popup.$eval('[data-view="home"]', v => v.classList.contains('is-on')));
@@ -530,7 +575,10 @@ async function until(fn, timeout = 3000) {
       /A picked thing/.test(await popup.$eval('#custom', n => n.textContent)) && await popup.$eval('#pickedPip', n => n.textContent) === '1'));
     await popup.select('#custom .scope', 'path');
     ok('its scope can be changed', await until(async () => (await fbNow()).custom[0].scope === 'path'));
-    await popup.click('#custom .delete');
+    /* Clicked in one go, as the words above are: the list is drawn again
+     * when the tab's counts come back, and a button found first could be
+     * gone by the click. */
+    await popup.evaluate(() => document.querySelector('#custom .delete').click());
     ok('and it can be deleted', await until(async () => (await fbNow()).custom.length === 0));
     ok('…with Undo up', await until(() => popup.$eval('#undo', b => !b.hidden)));
     await popup.click('#undo');
