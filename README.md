@@ -75,7 +75,7 @@ Nothing leaves your browser: no network requests, no analytics, no accounts.
 <p align="center"><sub>Words, shared by every site, and a rule picked on this one.</sub></p>
 
 <p align="center">
-  <img src="docs/screenshots/backup.png" width="460" alt="The Back up and restore page: 33 blocks on, 1 picked rule, 4 blocked words; a Download backup button, and a Restore card with a file chooser and a Restore this backup button">
+  <img src="docs/screenshots/backup.png" width="460" alt="The Back up and restore page: 34 blocks on, 1 picked rule, 4 blocked words; a Download backup button, and a Restore card with a file chooser and a Restore this backup button">
 </p>
 <p align="center"><sub>Back up & restore, the extension's options page.</sub></p>
 
