@@ -140,9 +140,7 @@
     units: CARD + ', ' + SIDE_CARDS,
     presets: PRESETS,
     silent: { displayAds: true },
-    globals: {
-      badges: function (api) { api.stripTitleCount(); }
-    },
+    titleCount: 'badges',
     picker: {
       authorOf: authorOf,
       attrs: ['data-a-target', 'data-test-selector'],

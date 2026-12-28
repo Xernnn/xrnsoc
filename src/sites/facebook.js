@@ -728,8 +728,6 @@
         api.hide(b && b.width <= 40 && b.height <= 40 ? badge : el, 'badges');
       });
     }
-    // "(3) Facebook" in the tab title pulls just as hard as the red dot.
-    api.stripTitleCount();
   }
 
   /* The Like / Comment / Share row is the smallest box around a post's Like
@@ -840,6 +838,7 @@
       return inMessages() ? 'messages' : '';
     },
     heuristics: HEURISTICS,
+    titleCount: 'badges',
     globals: {
       badges: stripBadges,
       rightAds: hideSidebarAds,

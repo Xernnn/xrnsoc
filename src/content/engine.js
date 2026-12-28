@@ -539,10 +539,52 @@
     return null;
   }
 
-  /* "(3) Facebook" in the tab title pulls just as hard as the red dot. */
+  /* "(3) Facebook" in the tab title pulls just as hard as the red dot, and
+   * does so from a tab in the background, whose page is hardly looked at. So
+   * the title has an observer of its own, on the head: it costs nothing while
+   * the page changes, and on a site where the count is all there is to do the
+   * page isn't watched at all. */
+  var titleObserver = null;
+  var watchedHead = null;
+  var titleTimer = 0;
+  var stripped = -Infinity;
+  var TITLE_MS = 100;
+
   function stripTitleCount() {
+    titleTimer = 0;
     var clean = document.title.replace(/^\(\d+\+?\)\s*/, '');
-    if (clean !== document.title) document.title = clean;
+    if (clean === document.title) return;
+    stripped = performance.now();
+    document.title = clean;
+    if (titleObserver) titleObserver.takeRecords();   // our own change
+  }
+
+  function onHead() {
+    /* The head comes after the first script does. */
+    if (document.head && document.head !== watchedHead) {
+      watchedHead = document.head;
+      titleObserver.observe(watchedHead, { childList: true, subtree: true, characterData: true });
+    }
+    /* A page that answers each change by setting its title again would go
+     * round for ever: a moment between two. */
+    if (titleTimer) return;
+    var wait = stripped + TITLE_MS - performance.now();
+    if (wait > 0) titleTimer = setTimeout(stripTitleCount, wait);
+    else stripTitleCount();
+  }
+
+  function watchTitle(on) {
+    if (on === !!titleObserver) return;
+    if (!on) {
+      titleObserver.disconnect();
+      titleObserver = watchedHead = null;
+      clearTimeout(titleTimer);
+      titleTimer = 0;
+      return;
+    }
+    titleObserver = new MutationObserver(onHead);
+    titleObserver.observe(document.documentElement, { childList: true });
+    onHead();
   }
 
   /* ----------------------------------------------------------- ad labels -- */
@@ -669,7 +711,6 @@
     cardFor: cardFor,
     climbTo: climbTo,
     blockOf: blockOf,
-    stripTitleCount: stripTitleCount,
     feedText: function (unit, rule, ctx) { return CORE.feedText(unit, rule, ctx); },
     AD_WORD: AD_WORD,
     AD_LABEL: AD_LABEL,
@@ -1153,6 +1194,7 @@
     /* Anything hidden by a rule that is now off must come back. Cheap, and it
      * means toggling a switch is instantly visible instead of needing F5. */
     unhideAll();
+    watchTitle(!!(site.titleCount && state.enabled && onHere(state, site.titleCount)));
     observe();
   }
 

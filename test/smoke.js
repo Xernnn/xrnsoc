@@ -1208,6 +1208,49 @@ const bootPopup = async ({ tabAnswers = true, stored = {}, tabs = null, own = un
   io.refuse = null;
 }
 
+/* The tab title is read in a background tab too, and by an observer of its
+ * own: a Twitch channel, where the count is all there is to do, had its whole
+ * page (a chat, a player) watched and searched for it. */
+console.log('\nthe count in the tab title');
+{
+  const w = boot('<!doctype html><html><head><title>(2) Alice - Twitch</title></head><body><div id="chat"></div></body></html>', 'https://www.twitch.tv/alice');
+  const doc = w.document;
+  let searches = 0;
+  const all = w.Document.prototype.querySelectorAll;
+  w.Document.prototype.querySelectorAll = function (sel) { searches++; return all.call(this, sel); };
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ sites: { twitch: { presets: { badges: true }, keywords: { enabled: false, terms: [] } } } }));
+  await frame();
+  ok('it goes at once', doc.title === 'Alice - Twitch', doc.title);
+  searches = 0;
+  for (let i = 0; i < 10; i++) {
+    doc.getElementById('chat').append(doc.createElement('p'));
+    await new Promise(r => setTimeout(r, 16));
+  }
+  ok('a chat that keeps going is not searched for it', searches === 0, searches + ' searches');
+  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => true });
+  doc.title = '(3) Alice - Twitch';
+  await new Promise(r => setTimeout(r, 20));
+  ok('one that comes in a background tab goes at once', doc.title === 'Alice - Twitch', doc.title);
+  /* Some pages put their own title back at each change. */
+  let sets = 0;
+  const own = new w.MutationObserver(() => { if (doc.title === 'Alice - Twitch') { sets++; doc.title = '(4) Alice - Twitch'; } });
+  own.observe(doc.head, { childList: true, subtree: true, characterData: true });
+  doc.title = '(4) Alice - Twitch';
+  await new Promise(r => setTimeout(r, 500));
+  own.disconnect();
+  ok('a page that insists is answered a few times a second, not for ever at once', sets > 0 && sets <= 10, sets + ' times');
+  await new Promise(r => setTimeout(r, 150));
+  doc.title = '(5) Alice';
+  doc.querySelector('title').remove();
+  doc.head.append(Object.assign(doc.createElement('title'), { textContent: '(6) Bob - Twitch' }));
+  await new Promise(r => setTimeout(r, 150));
+  ok('a new title element is watched as well', doc.title === 'Bob - Twitch', doc.title);
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ enabled: false }));
+  doc.title = '(7) Bob - Twitch';
+  await new Promise(r => setTimeout(r, 150));
+  ok('paused, it stays', doc.title === '(7) Bob - Twitch', doc.title);
+}
+
 /* A page that never stops changing (a video's progress, a live chat) was
  * scanned every frame, each scan with document-wide queries. */
 console.log('\na page that keeps changing');
