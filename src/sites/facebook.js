@@ -766,14 +766,17 @@
     });
   }
 
+  /* The columns first, then what is in them: asked in one selector, every line
+   * of every post was followed up to the root at each look. */
   function hideSidebarAds(api) {
-    document.querySelectorAll('div[role="complementary"] h3, div[role="complementary"] span[dir="auto"]')
-      .forEach(function (el) {
+    document.querySelectorAll('div[role="complementary"]').forEach(function (column) {
+      column.querySelectorAll('h3, span[dir="auto"]').forEach(function (el) {
         if (!api.firstLook(el, '__bfxSideGen')) return;
         if (!api.looksSponsored(el)) return;
         var section = api.climbTo(el, el.closest('div[role="complementary"]'), 10);
         api.hide(section, 'rightAds');
       });
+    });
   }
 
   /* --------------------------------------------------------- picker ---- */
