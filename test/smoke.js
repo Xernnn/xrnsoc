@@ -1275,24 +1275,23 @@ console.log('\na tab in the background');
 
 /* The tab title is read in a background tab too, and by an observer of its
  * own: a Twitch channel, where the count is all there is to do, had its whole
- * page (a chat, a player) watched and searched for it. */
+ * page (a chat, a player) watched for it. */
 console.log('\nthe count in the tab title');
 {
   const w = boot('<!doctype html><html><head><title>(2) Alice - Twitch</title></head><body><div id="chat"></div></body></html>', 'https://www.twitch.tv/alice');
   const doc = w.document;
-  let searches = 0;
-  const all = w.Document.prototype.querySelectorAll;
-  w.Document.prototype.querySelectorAll = function (sel) { searches++; return all.call(this, sel); };
+  let whole = 0;
+  const { observe } = w.MutationObserver.prototype;
+  w.MutationObserver.prototype.observe = function (target, what) {
+    if (target === doc.documentElement && what.subtree) whole++;
+    return observe.call(this, target, what);
+  };
   w.BFX_ENGINE.apply(w.BFX_STORE.merge({ sites: { twitch: { presets: { badges: true }, keywords: { enabled: false, terms: [] } } } }));
   await frame();
   ok('it goes at once', doc.title === 'Alice - Twitch', doc.title);
-  searches = 0;
-  for (let i = 0; i < 10; i++) {
-    doc.getElementById('chat').append(doc.createElement('p'));
-    await new Promise(r => setTimeout(r, 16));
-  }
-  ok('a chat that keeps going is not searched for it', searches === 0, searches + ' searches');
+  ok('the page itself is not watched for it', whole === 0);
   Object.defineProperty(doc, 'hidden', { configurable: true, get: () => true });
+  await new Promise(r => setTimeout(r, 150));   // past the moment kept between two
   doc.title = '(3) Alice - Twitch';
   await new Promise(r => setTimeout(r, 20));
   ok('one that comes in a background tab goes at once', doc.title === 'Alice - Twitch', doc.title);
