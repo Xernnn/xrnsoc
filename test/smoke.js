@@ -317,6 +317,19 @@ await frame();
 ok('badges alone still get stripped',
   window.document.querySelector('[aria-label="Notifications"] span').hasAttribute('data-bfx-hidden-by'));
 
+{
+  /* Measuring a badge makes the browser lay out the page. */
+  const badge = window.document.querySelector('[aria-label="Notifications"] span');
+  let measured = 0;
+  badge.getBoundingClientRect = function () { measured++; return window.Element.prototype.getBoundingClientRect.call(this); };
+  for (let i = 0; i < 3; i++) {
+    window.document.body.appendChild(window.document.createElement('i')).remove();
+    await frame();
+  }
+  delete badge.getBoundingClientRect;
+  ok('a badge already hidden is not measured again at every look', measured === 0, measured + ' times');
+}
+
 BFX_ENGINE.apply(BFX_STORE.merge({ enabled: false, presets: { stories: true } }));
 ok('master switch empties the sheet',
   !window.document.getElementById('bfx-style').textContent.includes('Stories'));

@@ -719,6 +719,7 @@
         if (el.children.length) return;
         var t = (el.textContent || '').trim();
         if (!/^\d{1,3}\+?$/.test(t)) return;
+        if (el.closest(api.HIDDEN)) return;   // done: measuring it again made the page lay itself out at every look
         var box = el.getBoundingClientRect();
         if (box.width > 40 || box.height > 40) return;   // a real number, not a badge
         /* The red circle belongs to a screen-reader-hidden copy of the

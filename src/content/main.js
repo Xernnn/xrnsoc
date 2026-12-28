@@ -30,6 +30,7 @@
   function pauseOver() {
     if (current && current.pausedUntil && current.pausedUntil <= Date.now()) applyState(store.merge(current));
   }
+
   /* Pages that are blocked outright rather than trimmed. On a page load this
    * runs as soon as settings are read, early in parsing; on in-app navigation,
    * within a second, from the route watcher below. */
