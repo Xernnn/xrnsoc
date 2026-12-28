@@ -990,21 +990,47 @@
     if (!document.getElementById(STYLE_ID)) styleEl().textContent = css;
   }
 
-  /* A tab in the background gets no animation frames, and that is where the
-   * count in its title is read: there a timer does the scan instead. */
+  /* A tab in the background gets no animation frames: there a timer does the
+   * scan instead. Soon at first, as a page opened behind another has to
+   * settle before it is seen, then after twice as long each time: a page that
+   * never stops changing was searched four times a second all day, for
+   * nobody. Shown again, it is caught up on the next frame, before it is
+   * drawn. */
   var HIDDEN_MS = 250;
+  var HIDDEN_MAX_MS = 60000;
+  var hiddenWait = HIDDEN_MS;
+  var frame = 0;
+  var timer = 0;
 
   function schedule() {
     if (pending) return;
     pending = true;
-    if (document.hidden) setTimeout(scan, HIDDEN_MS);
-    else requestAnimationFrame(scan);
+    nextTurn();
   }
 
-  /* Nor does the frame a scan was waiting for when the tab went behind. It
-   * comes when the tab is shown again; one scan too many does no harm. */
+  function nextTurn() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    if (document.hidden) {
+      timer = setTimeout(scan, hiddenWait);
+      hiddenWait = Math.min(hiddenWait * 2, HIDDEN_MAX_MS);
+    } else {
+      frame = requestAnimationFrame(scan);
+    }
+  }
+
+  /* A scan asked for, and soon, however long the wait has grown. */
+  function scheduleSoon() {
+    hiddenWait = HIDDEN_MS;
+    if (pending) nextTurn();
+    else schedule();
+  }
+
+  /* A frame asked for before the tab went behind doesn't come there, and a
+   * timer set there may be a minute off when the tab is shown. */
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && pending) setTimeout(scan, HIDDEN_MS);
+    hiddenWait = HIDDEN_MS;
+    if (pending) nextTurn();
   });
 
   function startObserver() {
@@ -1201,7 +1227,7 @@
   function observe() {
     if (needsObserver(state)) {
       startObserver();
-      schedule();
+      scheduleSoon();
     } else if (observer) {
       observer.disconnect();
       observer = null;

@@ -1208,6 +1208,58 @@ const bootPopup = async ({ tabAnswers = true, stored = {}, tabs = null, own = un
   io.refuse = null;
 }
 
+/* A tab in the background was scanned four times a second for as long as its
+ * page kept changing, and looked at its address every second. Nobody sees it:
+ * it settles once loaded, then is looked at ever more seldom, and is caught
+ * up the moment it is shown. */
+console.log('\na tab in the background');
+{
+  const w = boot(fs.readFileSync(path.join(__dirname, 'fixtures/feed.html'), 'utf8'));
+  const doc = w.document;
+  let hidden = true;
+  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => hidden });
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+  const show = on => { hidden = !on; doc.dispatchEvent(new w.Event('visibilitychange')); };
+  /* What main.js asks of the browser, run for real over the engine. */
+  const intervals = new Set();
+  const { setInterval: every, clearInterval: stop } = w;
+  w.setInterval = (fn, ms) => { const t = every(fn, ms); intervals.add(t); return t; };
+  w.clearInterval = t => { intervals.delete(t); stop(t); };
+  const units = w.BFX_ENGINE.site.units;
+  const all = w.Document.prototype.querySelectorAll;
+  let scans = 0;
+  w.Document.prototype.querySelectorAll = function (sel) { if (sel === units) scans++; return all.call(this, sel); };
+  w.eval(fs.readFileSync(path.join(root, 'src/content/main.js'), 'utf8'));
+  await new Promise(r => setTimeout(r, 400));
+  ok('a page opened in the background is still scanned at once', scans >= 1 && doc.getElementById('u-ad').hasAttribute('data-bfx-hidden-by'), scans + ' scans');
+  scans = 0;
+  const ticker = doc.body.appendChild(doc.createElement('span'));
+  const busy = every(() => { ticker.textContent = String(Math.random()); }, 20);
+  await new Promise(r => setTimeout(r, 4000));
+  ok('one that keeps changing is scanned ever more seldom', scans >= 1 && scans <= 4, scans + ' scans in 4 s');
+  ok('its address is not looked at every second', intervals.size === 0, intervals.size + ' intervals');
+  const ad = doc.getElementById('u-ad').cloneNode(true);
+  ad.id = 'u-ad-behind';
+  ad.removeAttribute('data-bfx-hidden-by');
+  doc.getElementById('u-ad').after(ad);
+  await new Promise(r => setTimeout(r, 30));
+  show(true);
+  await new Promise(r => setTimeout(r, 40));
+  ok('shown, it is caught up on the next frame', ad.hasAttribute('data-bfx-hidden-by'));
+  ok('and the address is watched again', intervals.size === 1, intervals.size + ' intervals');
+  show(false);
+  scans = 0;
+  await new Promise(r => setTimeout(r, 350));
+  ok('sent behind again, it settles anew', scans === 1, scans + ' scans');
+  w.BFX_ENGINE.refresh();
+  scans = 0;
+  await new Promise(r => setTimeout(r, 350));
+  ok('a settings change there is taken in at once, however long the wait had grown', scans === 1, scans + ' scans');
+  stop(busy);
+  intervals.forEach(stop);
+  w.Document.prototype.querySelectorAll = all;
+}
+
 /* The tab title is read in a background tab too, and by an observer of its
  * own: a Twitch channel, where the count is all there is to do, had its whole
  * page (a chat, a player) watched and searched for it. */
