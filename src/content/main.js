@@ -30,9 +30,6 @@
   function pauseOver() {
     if (current && current.pausedUntil && current.pausedUntil <= Date.now()) applyState(store.merge(current));
   }
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') pauseOver();
-  });
 
   /* Pages that are blocked outright rather than trimmed. On a page load this
    * runs as soon as settings are read, early in parsing; on in-app navigation,
@@ -50,7 +47,8 @@
    * rules that read the address (X's People tabs are ?f=user). Patching
    * history.pushState would not help — a content script runs in its own JS
    * world and never sees the page's own calls — so watch the URL instead.
-   * Once a second, one string comparison. */
+   * Once a second, one string comparison; not in a tab behind another, which
+   * looks as it is shown. */
   var lastPath = location.pathname + location.search;
   function onRoute() {
     if (location.pathname + location.search === lastPath) return;
@@ -58,8 +56,19 @@
     guardRoute();
     engine.route();
   }
-  setInterval(onRoute, 1000);
+  var watching = 0;
+  function watchRoute() {
+    clearInterval(watching);
+    watching = document.hidden ? 0 : setInterval(onRoute, 1000);
+  }
+  watchRoute();
   window.addEventListener('popstate', function () { setTimeout(onRoute, 0); });
+  document.addEventListener('visibilitychange', function () {
+    watchRoute();
+    if (document.hidden) return;
+    pauseOver();
+    onRoute();
+  });
 
   chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     switch (msg && msg.type) {

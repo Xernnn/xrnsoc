@@ -244,9 +244,7 @@
     },
     /* Reddit's player keeps its <video> in its shadow root. */
     videoHosts: 'shreddit-player, shreddit-player-2',
-    globals: {
-      badges: function (api) { api.stripTitleCount(); }
-    },
+    titleCount: 'badges',
     picker: {
       authorOf: authorOf,
       classes: false,

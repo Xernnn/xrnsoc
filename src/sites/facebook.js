@@ -719,6 +719,7 @@
         if (el.children.length) return;
         var t = (el.textContent || '').trim();
         if (!/^\d{1,3}\+?$/.test(t)) return;
+        if (el.closest(api.HIDDEN)) return;   // done: measuring it again made the page lay itself out at every look
         var box = el.getBoundingClientRect();
         if (box.width > 40 || box.height > 40) return;   // a real number, not a badge
         /* The red circle belongs to a screen-reader-hidden copy of the
@@ -728,8 +729,6 @@
         api.hide(b && b.width <= 40 && b.height <= 40 ? badge : el, 'badges');
       });
     }
-    // "(3) Facebook" in the tab title pulls just as hard as the red dot.
-    api.stripTitleCount();
   }
 
   /* The Like / Comment / Share row is the smallest box around a post's Like
@@ -767,14 +766,17 @@
     });
   }
 
+  /* The columns first, then what is in them: asked in one selector, every line
+   * of every post was followed up to the root at each look. */
   function hideSidebarAds(api) {
-    document.querySelectorAll('div[role="complementary"] h3, div[role="complementary"] span[dir="auto"]')
-      .forEach(function (el) {
+    document.querySelectorAll('div[role="complementary"]').forEach(function (column) {
+      column.querySelectorAll('h3, span[dir="auto"]').forEach(function (el) {
         if (!api.firstLook(el, '__bfxSideGen')) return;
         if (!api.looksSponsored(el)) return;
         var section = api.climbTo(el, el.closest('div[role="complementary"]'), 10);
         api.hide(section, 'rightAds');
       });
+    });
   }
 
   /* --------------------------------------------------------- picker ---- */
@@ -840,6 +842,7 @@
       return inMessages() ? 'messages' : '';
     },
     heuristics: HEURISTICS,
+    titleCount: 'badges',
     globals: {
       badges: stripBadges,
       rightAds: hideSidebarAds,

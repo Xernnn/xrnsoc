@@ -291,7 +291,6 @@
       var circle = el.parentElement && el.parentElement.localName === 'span' && el.parentElement.children.length === 1 ? el.parentElement : el;
       api.hide(circle, 'badges');
     });
-    api.stripTitleCount();
   }
 
   /* Premium in the left column goes with the other Premium upsells. */
@@ -341,6 +340,7 @@
     /* The screen-reader heading every post starts with ("Feed post"). */
     unseen: 'h2',
     heuristics: HEURISTICS,
+    titleCount: 'badges',
     globals: {
       promoted: promotedRail,
       premiumUpsell: premiumRail,

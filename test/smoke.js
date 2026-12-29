@@ -317,6 +317,19 @@ await frame();
 ok('badges alone still get stripped',
   window.document.querySelector('[aria-label="Notifications"] span').hasAttribute('data-bfx-hidden-by'));
 
+{
+  /* Measuring a badge makes the browser lay out the page. */
+  const badge = window.document.querySelector('[aria-label="Notifications"] span');
+  let measured = 0;
+  badge.getBoundingClientRect = function () { measured++; return window.Element.prototype.getBoundingClientRect.call(this); };
+  for (let i = 0; i < 3; i++) {
+    window.document.body.appendChild(window.document.createElement('i')).remove();
+    await frame();
+  }
+  delete badge.getBoundingClientRect;
+  ok('a badge already hidden is not measured again at every look', measured === 0, measured + ' times');
+}
+
 BFX_ENGINE.apply(BFX_STORE.merge({ enabled: false, presets: { stories: true } }));
 ok('master switch empties the sheet',
   !window.document.getElementById('bfx-style').textContent.includes('Stories'));
@@ -1206,6 +1219,100 @@ const bootPopup = async ({ tabAnswers = true, stored = {}, tabs = null, own = un
   ok('a press storage refuses shows the number stored, and says Not saved',
     fb().amounts.feedPause === 12 && field.value === '12' && $p('tallyWord').textContent === 'Not saved', field.value + ' / ' + $p('tallyWord').textContent);
   io.refuse = null;
+}
+
+/* A tab in the background was scanned four times a second for as long as its
+ * page kept changing, and looked at its address every second. Nobody sees it:
+ * it settles once loaded, then is looked at ever more seldom, and is caught
+ * up the moment it is shown. */
+console.log('\na tab in the background');
+{
+  const w = boot(fs.readFileSync(path.join(__dirname, 'fixtures/feed.html'), 'utf8'));
+  const doc = w.document;
+  let hidden = true;
+  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => hidden });
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+  const show = on => { hidden = !on; doc.dispatchEvent(new w.Event('visibilitychange')); };
+  /* What main.js asks of the browser, run for real over the engine. */
+  const intervals = new Set();
+  const { setInterval: every, clearInterval: stop } = w;
+  w.setInterval = (fn, ms) => { const t = every(fn, ms); intervals.add(t); return t; };
+  w.clearInterval = t => { intervals.delete(t); stop(t); };
+  const units = w.BFX_ENGINE.site.units;
+  const all = w.Document.prototype.querySelectorAll;
+  let scans = 0;
+  w.Document.prototype.querySelectorAll = function (sel) { if (sel === units) scans++; return all.call(this, sel); };
+  w.eval(fs.readFileSync(path.join(root, 'src/content/main.js'), 'utf8'));
+  await new Promise(r => setTimeout(r, 400));
+  ok('a page opened in the background is still scanned at once', scans >= 1 && doc.getElementById('u-ad').hasAttribute('data-bfx-hidden-by'), scans + ' scans');
+  scans = 0;
+  const ticker = doc.body.appendChild(doc.createElement('span'));
+  const busy = every(() => { ticker.textContent = String(Math.random()); }, 20);
+  await new Promise(r => setTimeout(r, 4000));
+  ok('one that keeps changing is scanned ever more seldom', scans >= 1 && scans <= 4, scans + ' scans in 4 s');
+  ok('its address is not looked at every second', intervals.size === 0, intervals.size + ' intervals');
+  const ad = doc.getElementById('u-ad').cloneNode(true);
+  ad.id = 'u-ad-behind';
+  ad.removeAttribute('data-bfx-hidden-by');
+  doc.getElementById('u-ad').after(ad);
+  await new Promise(r => setTimeout(r, 30));
+  show(true);
+  await new Promise(r => setTimeout(r, 40));
+  ok('shown, it is caught up on the next frame', ad.hasAttribute('data-bfx-hidden-by'));
+  ok('and the address is watched again', intervals.size === 1, intervals.size + ' intervals');
+  show(false);
+  scans = 0;
+  await new Promise(r => setTimeout(r, 350));
+  ok('sent behind again, it settles anew', scans === 1, scans + ' scans');
+  w.BFX_ENGINE.refresh();
+  scans = 0;
+  await new Promise(r => setTimeout(r, 350));
+  ok('a settings change there is taken in at once, however long the wait had grown', scans === 1, scans + ' scans');
+  stop(busy);
+  intervals.forEach(stop);
+  w.Document.prototype.querySelectorAll = all;
+}
+
+/* The tab title is read in a background tab too, and by an observer of its
+ * own: a Twitch channel, where the count is all there is to do, had its whole
+ * page (a chat, a player) watched for it. */
+console.log('\nthe count in the tab title');
+{
+  const w = boot('<!doctype html><html><head><title>(2) Alice - Twitch</title></head><body><div id="chat"></div></body></html>', 'https://www.twitch.tv/alice');
+  const doc = w.document;
+  let whole = 0;
+  const { observe } = w.MutationObserver.prototype;
+  w.MutationObserver.prototype.observe = function (target, what) {
+    if (target === doc.documentElement && what.subtree) whole++;
+    return observe.call(this, target, what);
+  };
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ sites: { twitch: { presets: { badges: true }, keywords: { enabled: false, terms: [] } } } }));
+  await frame();
+  ok('it goes at once', doc.title === 'Alice - Twitch', doc.title);
+  ok('the page itself is not watched for it', whole === 0);
+  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => true });
+  await new Promise(r => setTimeout(r, 150));   // past the moment kept between two
+  doc.title = '(3) Alice - Twitch';
+  await new Promise(r => setTimeout(r, 20));
+  ok('one that comes in a background tab goes at once', doc.title === 'Alice - Twitch', doc.title);
+  /* Some pages put their own title back at each change. */
+  let sets = 0;
+  const own = new w.MutationObserver(() => { if (doc.title === 'Alice - Twitch') { sets++; doc.title = '(4) Alice - Twitch'; } });
+  own.observe(doc.head, { childList: true, subtree: true, characterData: true });
+  doc.title = '(4) Alice - Twitch';
+  await new Promise(r => setTimeout(r, 500));
+  own.disconnect();
+  ok('a page that insists is answered a few times a second, not for ever at once', sets > 0 && sets <= 10, sets + ' times');
+  await new Promise(r => setTimeout(r, 150));
+  doc.title = '(5) Alice';
+  doc.querySelector('title').remove();
+  doc.head.append(Object.assign(doc.createElement('title'), { textContent: '(6) Bob - Twitch' }));
+  await new Promise(r => setTimeout(r, 150));
+  ok('a new title element is watched as well', doc.title === 'Bob - Twitch', doc.title);
+  w.BFX_ENGINE.apply(w.BFX_STORE.merge({ enabled: false }));
+  doc.title = '(7) Bob - Twitch';
+  await new Promise(r => setTimeout(r, 150));
+  ok('paused, it stays', doc.title === '(7) Bob - Twitch', doc.title);
 }
 
 /* A page that never stops changing (a video's progress, a live chat) was

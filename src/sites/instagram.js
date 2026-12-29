@@ -272,7 +272,6 @@
         api.hide(circle, 'badges');
       });
     });
-    api.stripTitleCount();
   }
 
   /* A reel you open stays watchable; the ones after it do not. The reel
@@ -372,6 +371,7 @@
     presets: PRESETS,
     silent: { sponsored: true },
     heuristics: HEURISTICS,
+    titleCount: 'badges',
     globals: {
       reels: holdReel,
       stories: besideFeed('stories', 'ul canvas'),

@@ -539,10 +539,52 @@
     return null;
   }
 
-  /* "(3) Facebook" in the tab title pulls just as hard as the red dot. */
+  /* "(3) Facebook" in the tab title pulls just as hard as the red dot, and
+   * does so from a tab in the background, whose page is hardly looked at. So
+   * the title has an observer of its own, on the head: it costs nothing while
+   * the page changes, and on a site where the count is all there is to do the
+   * page isn't watched at all. */
+  var titleObserver = null;
+  var watchedHead = null;
+  var titleTimer = 0;
+  var stripped = -Infinity;
+  var TITLE_MS = 100;
+
   function stripTitleCount() {
+    titleTimer = 0;
     var clean = document.title.replace(/^\(\d+\+?\)\s*/, '');
-    if (clean !== document.title) document.title = clean;
+    if (clean === document.title) return;
+    stripped = performance.now();
+    document.title = clean;
+    if (titleObserver) titleObserver.takeRecords();   // our own change
+  }
+
+  function onHead() {
+    /* The head comes after the first script does. */
+    if (document.head && document.head !== watchedHead) {
+      watchedHead = document.head;
+      titleObserver.observe(watchedHead, { childList: true, subtree: true, characterData: true });
+    }
+    /* A page that answers each change by setting its title again would go
+     * round for ever: a moment between two. */
+    if (titleTimer) return;
+    var wait = stripped + TITLE_MS - performance.now();
+    if (wait > 0) titleTimer = setTimeout(stripTitleCount, wait);
+    else stripTitleCount();
+  }
+
+  function watchTitle(on) {
+    if (on === !!titleObserver) return;
+    if (!on) {
+      titleObserver.disconnect();
+      titleObserver = watchedHead = null;
+      clearTimeout(titleTimer);
+      titleTimer = 0;
+      return;
+    }
+    titleObserver = new MutationObserver(onHead);
+    titleObserver.observe(document.documentElement, { childList: true });
+    onHead();
   }
 
   /* ----------------------------------------------------------- ad labels -- */
@@ -669,7 +711,6 @@
     cardFor: cardFor,
     climbTo: climbTo,
     blockOf: blockOf,
-    stripTitleCount: stripTitleCount,
     feedText: function (unit, rule, ctx) { return CORE.feedText(unit, rule, ctx); },
     AD_WORD: AD_WORD,
     AD_LABEL: AD_LABEL,
@@ -949,21 +990,47 @@
     if (!document.getElementById(STYLE_ID)) styleEl().textContent = css;
   }
 
-  /* A tab in the background gets no animation frames, and that is where the
-   * count in its title is read: there a timer does the scan instead. */
+  /* A tab in the background gets no animation frames: there a timer does the
+   * scan instead. Soon at first, as a page opened behind another has to
+   * settle before it is seen, then after twice as long each time: a page that
+   * never stops changing was searched four times a second all day, for
+   * nobody. Shown again, it is caught up on the next frame, before it is
+   * drawn. */
   var HIDDEN_MS = 250;
+  var HIDDEN_MAX_MS = 60000;
+  var hiddenWait = HIDDEN_MS;
+  var frame = 0;
+  var timer = 0;
 
   function schedule() {
     if (pending) return;
     pending = true;
-    if (document.hidden) setTimeout(scan, HIDDEN_MS);
-    else requestAnimationFrame(scan);
+    nextTurn();
   }
 
-  /* Nor does the frame a scan was waiting for when the tab went behind. It
-   * comes when the tab is shown again; one scan too many does no harm. */
+  function nextTurn() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    if (document.hidden) {
+      timer = setTimeout(scan, hiddenWait);
+      hiddenWait = Math.min(hiddenWait * 2, HIDDEN_MAX_MS);
+    } else {
+      frame = requestAnimationFrame(scan);
+    }
+  }
+
+  /* A scan asked for, and soon, however long the wait has grown. */
+  function scheduleSoon() {
+    hiddenWait = HIDDEN_MS;
+    if (pending) nextTurn();
+    else schedule();
+  }
+
+  /* A frame asked for before the tab went behind doesn't come there, and a
+   * timer set there may be a minute off when the tab is shown. */
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && pending) setTimeout(scan, HIDDEN_MS);
+    hiddenWait = HIDDEN_MS;
+    if (pending) nextTurn();
   });
 
   function startObserver() {
@@ -1153,13 +1220,14 @@
     /* Anything hidden by a rule that is now off must come back. Cheap, and it
      * means toggling a switch is instantly visible instead of needing F5. */
     unhideAll();
+    watchTitle(!!(site.titleCount && state.enabled && onHere(state, site.titleCount)));
     observe();
   }
 
   function observe() {
     if (needsObserver(state)) {
       startObserver();
-      schedule();
+      scheduleSoon();
     } else if (observer) {
       observer.disconnect();
       observer = null;

@@ -427,9 +427,9 @@
       sidebarSearch: sidebarBlock('sidebarSearch'),
       media: hideMedia,
       composer: hideComposer,
-      following: openFollowing,
-      badges: function (api) { api.stripTitleCount(); }
+      following: openFollowing
     },
+    titleCount: 'badges',
     picker: {
       authorOf: authorOf,
       /* Generated (css-175oi2r, r-1awozwy), never meaningful. */
