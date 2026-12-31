@@ -1848,6 +1848,17 @@ console.log('\nreddit.com as of October 2026 (test/fixtures/reddit.html)');
   const out = withShadows(boot(html.replace(/ user-logged-in/g, ''), 'https://www.reddit.com/'));
   out.BFX_ENGINE.apply(out.BFX_STORE.merge(null));
   await frame();
+  const post = (n, more) => `<article id="p${n}" data-h="300"><shreddit-post id="t3_p${n}" view-context="AggregateFeed" user-logged-in ${more}><a slot="title">Post ${n}</a></shreddit-post></article><hr>`;
+  const feedOf = async posts => {
+    const page = boot(`<!doctype html><body><shreddit-feed>${posts.join('')}</shreddit-feed>`, 'https://www.reddit.com/');
+    page.BFX_ENGINE.apply(page.BFX_STORE.merge(null));
+    await frame();
+    return Array.from(page.document.querySelectorAll('article')).filter(a => !a.hasAttribute('data-bfx-hidden-by')).map(a => a.id).join();
+  };
+  const renamed = await feedOf(Array.from({ length: 20 }, (_, i) => post(i, 'is-member')));
+  ok('should Reddit rename the mark of a joined community, Home goes on after a dozen posts', renamed === 'p12,p13,p14,p15,p16,p17,p18,p19', renamed || 'every post is hidden');
+  const many = await feedOf(Array.from({ length: 20 }, (_, i) => post(i, i === 5 ? 'is-subscribed' : '')));
+  ok('…and with a joined community among them, every other post goes, however many', many === 'p5', many);
   ok('signed out, nothing counts as recommended', !out.document.getElementById('a-rec').hasAttribute('data-bfx-hidden-by'));
 }
 
@@ -2253,6 +2264,13 @@ console.log('\ninstagram.com as of October 2026 (test/fixtures/instagram.html)')
   ok('an ad goes: no time, an "Ad" label and a redirect link', by('a-ad') === 'sponsored', 'got ' + by('a-ad'));
   ok('an ad with a label in another language still goes: it has no time', by('a-ad-quiet') === 'sponsored', 'got ' + by('a-ad-quiet'));
   ok('a post still loading is left alone until it has a name in its header', shown('a-loading'));
+  const undated = boot(html.replace(/<time[^>]*>([^<]*)<\/time>/g, '<span>$1</span>'), 'https://www.instagram.com/');
+  undated.BFX_ENGINE.apply(S.merge(null));
+  await frame();
+  const why = id => undated.document.getElementById(id).getAttribute('data-bfx-hidden-by');
+  ok('should Instagram drop the times it prints, the posts stay and an ad still goes by its label',
+    ['a-plain', 'a-suggested', 'a-video', 'a-kw'].every(id => !why(id)) && why('a-ad') === 'sponsored',
+    ['a-plain', 'a-suggested', 'a-video', 'a-kw', 'a-ad'].map(id => id + ':' + why(id)).join());
   ok('recommended reels are hidden by default in the feed, with the Reels menu item', by('a-reel') === 'reels' && sheet().includes('a[href="/reels/"]:not(#bfx-z){display:none'), 'got ' + by('a-reel'));
   ok('ordinary and suggested posts stay by default', ['a-plain', 'a-suggested', 'a-video', 'a-kw'].every(shown));
   ok('the Messages badge goes, and the tab title count', by('badge') === 'badges' && w.document.title === 'Instagram');

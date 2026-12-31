@@ -158,6 +158,14 @@
     return null;
   }
 
+  /* Whether a post here has shown its time. While none has, a post without
+   * one says nothing: the day Instagram prints its times some other way, every
+   * post would be an ad, and the feed gone without a word. */
+  var dated = false;
+  function postsAreDated() {
+    return dated || (dated = !!document.querySelector(POST + ' time'));
+  }
+
   var HEURISTICS = {
     /* Every post prints its time except ads. A post still loading has no
      * time yet either, so judge only once the header has a name in it. */
@@ -172,7 +180,7 @@
       }
       /* No time and no label we know: still an ad, as far as the live site
        * goes, but wait for the media to be sure the post finished loading. */
-      if (!unit.querySelector('img, video')) { ctx.unsure(); return false; }
+      if (!unit.querySelector('img, video') || !postsAreDated()) { ctx.unsure(); return false; }
       return true;
     },
 
