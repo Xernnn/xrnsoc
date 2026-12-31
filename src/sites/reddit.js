@@ -195,6 +195,14 @@
     SITES.common.blur('shreddit-feed > article')
   ];
 
+  /* The posts without the mark of a joined community, while no post here has
+   * had it. So many in a row and it is Reddit that has renamed the mark, not
+   * a feed of strangers: from there on nothing is hidden for want of it, or
+   * every post on Home would be, with nothing to say so. */
+  var UNMARKED = 12;
+  var unmarked = new Set();
+  var marked = false;
+
   var HEURISTICS = {
     /* Promoted posts are their own element and go by CSS; this catches a
      * promoted post that turns up inside an ordinary <article>, by the ad
@@ -210,8 +218,14 @@
     recommended: function (unit) {
       if (!HOME.test(location.pathname)) return false;
       var post = unit.querySelector('shreddit-post');
-      return !!post && post.hasAttribute('user-logged-in') && !post.hasAttribute('is-subscribed') &&
-        post.getAttribute('view-context') === 'AggregateFeed';
+      if (!post || !post.hasAttribute('user-logged-in') || post.getAttribute('view-context') !== 'AggregateFeed') return false;
+      if (post.hasAttribute('is-subscribed')) {
+        marked = true;
+        unmarked.clear();
+        return false;
+      }
+      if (!marked && unmarked.size <= UNMARKED) unmarked.add(post);
+      return marked || unmarked.size <= UNMARKED;
     }
   };
 
