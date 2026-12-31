@@ -2253,6 +2253,13 @@ console.log('\ninstagram.com as of October 2026 (test/fixtures/instagram.html)')
   ok('an ad goes: no time, an "Ad" label and a redirect link', by('a-ad') === 'sponsored', 'got ' + by('a-ad'));
   ok('an ad with a label in another language still goes: it has no time', by('a-ad-quiet') === 'sponsored', 'got ' + by('a-ad-quiet'));
   ok('a post still loading is left alone until it has a name in its header', shown('a-loading'));
+  const undated = boot(html.replace(/<time[^>]*>([^<]*)<\/time>/g, '<span>$1</span>'), 'https://www.instagram.com/');
+  undated.BFX_ENGINE.apply(S.merge(null));
+  await frame();
+  const why = id => undated.document.getElementById(id).getAttribute('data-bfx-hidden-by');
+  ok('should Instagram drop the times it prints, the posts stay and an ad still goes by its label',
+    ['a-plain', 'a-suggested', 'a-video', 'a-kw'].every(id => !why(id)) && why('a-ad') === 'sponsored',
+    ['a-plain', 'a-suggested', 'a-video', 'a-kw', 'a-ad'].map(id => id + ':' + why(id)).join());
   ok('recommended reels are hidden by default in the feed, with the Reels menu item', by('a-reel') === 'reels' && sheet().includes('a[href="/reels/"]:not(#bfx-z){display:none'), 'got ' + by('a-reel'));
   ok('ordinary and suggested posts stay by default', ['a-plain', 'a-suggested', 'a-video', 'a-kw'].every(shown));
   ok('the Messages badge goes, and the tab title count', by('badge') === 'badges' && w.document.title === 'Instagram');
